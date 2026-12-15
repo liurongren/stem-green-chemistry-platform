@@ -1,310 +1,399 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  FlaskConical, Leaf, UploadCloud, BookOpen, ClipboardList, ShieldCheck,
-  Users, BarChart3, LogIn, LogOut, Check, X, Clock3, FileText, Download,
-  RefreshCw, ChevronRight, AlertTriangle, Menu, XCircle
-} from "lucide-react";
-import { supabase, isConfigured } from "./supabase";
+  Leaf, FlaskConical, Users, UploadCloud, ShieldCheck, BookOpen, Play,
+  Thermometer, BatteryCharging, Recycle, Droplets, Camera, CheckCircle2,
+  AlertTriangle, LogIn, LogOut, RefreshCw, Download, ClipboardList,
+  ChevronRight, X, ImagePlus, Activity, Radio, CircleDot, LockKeyhole
+} from 'lucide-react';
+import { supabase, isConfigured } from './supabase';
 
-const experiments = [
-  {
-    id: "fruit-battery", no: "01", field: "能源", level: "入门探究",
-    title: "谁是最强“水果电池”？",
-    subtitle: "不同电极与电解质对电压稳定性的探究",
-    knowledge: "原电池、氧化还原反应、电极反应与简单电学测量",
-    prompt: "比较水果种类、电极材料等因素对水果电池电压及放电稳定性的影响。",
-    image: "🍋"
-  },
-  {
-    id: "thermochromic", no: "02", field: "材料", level: "核心探究",
-    title: "温致变色材料与温度指示剂",
-    subtitle: "温度变化对配位平衡及材料颜色的影响",
-    knowledge: "配位化合物、化学平衡及温度对平衡的影响",
-    prompt: "探究温度变化与氯化钴-琼脂体系颜色变化之间的关系，并思考材料的应用。",
-    image: "🌡️"
-  },
-  {
-    id: "fruit-adsorption", no: "03", field: "环境", level: "进阶探究",
-    title: "果皮/天然材料吸附微型塑料",
-    subtitle: "天然材料对模拟微塑料的吸附性能探究",
-    knowledge: "吸附作用、材料性质、环境治理与数据分析",
-    prompt: "比较不同天然材料、用量或处理条件对模拟微塑料去除效果的影响。",
-    image: "🍊"
-  },
-  {
-    id: "plastic-reuse", no: "04", field: "回收", level: "综合实践",
-    title: "废旧塑料简易改性与环保利用",
-    subtitle: "废旧泡沫塑料的改性设计与资源化利用",
-    knowledge: "有机高分子材料、聚合物性能、废物回收与工程设计",
-    prompt: "围绕废旧泡沫塑料资源化利用，提出材料配方、性能评价及作品设计方案。",
-    image: "♻️"
-  }
+const EXPERIMENTS = [
+  { id: 'fruit-battery', no: '01', field: '能源', title: '谁是最强“水果电池”？', subtitle: '不同电极与电解质对电压稳定性的探究', icon: '🍋', principle: '水果中的酸性电解质提供离子传导环境；不同金属电极的电极反应倾向不同，形成电势差。实际电压需由电压表测量。', question: '水果种类和电极组合会怎样影响开路电压及放电过程？' },
+  { id: 'thermochromic', no: '02', field: '材料', title: '温致变色材料与温度指示剂', subtitle: '温度变化对配位平衡及颜色的影响', icon: '🌡️', principle: '钴(II)配合物的配位环境变化可能伴随颜色变化。氯离子浓度、水活度、温度和体系组成均会影响平衡，不能仅用温度单因素概括。', question: '在控制体系组成的条件下，温度变化与颜色变化之间有什么关系？' },
+  { id: 'fruit-adsorption', no: '03', field: '环境', title: '果皮/天然材料吸附微型塑料', subtitle: '天然材料对模拟微塑料的吸附性能探究', icon: '🍊', principle: '天然材料表面可能通过静电作用、疏水作用及表面结构等影响颗粒的截留或吸附。需设置空白对照并采用一致的分离、计数方法。', question: '果皮种类、投加量和接触时间如何影响模拟颗粒的去除效果？' },
+  { id: 'plastic-reuse', no: '04', field: '回收', title: '废旧塑料简易改性与环保利用', subtitle: '废旧EPS泡沫塑料的SBS增韧与资源化设计', icon: '♻️', principle: 'EPS主要成分为聚苯乙烯(PS)。SBS作为弹性体组分，可能改善共混材料的韧性；其效果受SBS牌号、相容性、分散状态和成型条件影响。', question: 'SBS在总聚合物中的质量分数变化，会怎样影响再生PS材料的外观、密度和力学表现？' }
 ];
 
-const emptyForm = {
-  experiment_id: "fruit-battery", student_name: "", class_name: "", title: "",
-  objective: "", principle: "", materials: "", variables: "", procedure: "",
-  expected: "", safety: "", data_plan: ""
+const NAV = [
+  ['home', '首页', Leaf], ['sim', '虚拟实验', Play], ['lab', '真实实验室', Activity],
+  ['submit', '提交方案', UploadCloud], ['gallery', '成果展示', Users], ['teacher', '教师后台', ShieldCheck]
+];
+
+const EMPTY_SUBMISSION = {
+  experiment_id: 'fruit-battery', student_name: '', class_name: '', title: '', objective: '',
+  principle: '', materials: '', variables: '', procedure: '', expected: '', safety: '', data_plan: ''
 };
 
-function ConfigNotice() {
-  return <div className="notice config"><AlertTriangle size={18}/><div><b>平台尚未连接在线数据库</b><p>当前显示的是可预览界面。完成部署说明中的 Supabase 配置后，方案提交、文件上传、教师审核和实时同步才会启用。</p></div></div>;
+function Field({ label, children, hint }) {
+  return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 }
 
-function App() {
-  const [tab, setTab] = useState("home");
-  const [form, setForm] = useState(emptyForm);
+function PageHeading({ eyebrow, title, description }) {
+  return <div className="page-heading"><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>;
+}
+
+function Notice({ tone = 'info', children, onClose }) {
+  return <div className={`notice ${tone}`}><div>{children}</div>{onClose && <button className="icon-button" onClick={onClose} aria-label="关闭"><X size={16}/></button>}</div>;
+}
+
+function ExperimentCard({ experiment, onSelect }) {
+  return <button className="experiment-card" onClick={() => onSelect(experiment.id)}>
+    <div className={`experiment-art art-${experiment.id}`}><span className="exp-no">{experiment.no}</span><span className="exp-icon">{experiment.icon}</span><span className="exp-field">{experiment.field}</span></div>
+    <div className="experiment-card-body"><span className="mini-label">STEM 探究实验</span><h3>{experiment.title}</h3><p>{experiment.subtitle}</p><span className="card-action">进入实验 <ChevronRight size={16}/></span></div>
+  </button>;
+}
+
+function SimulationLab({ onMessage }) {
+  const [expId, setExpId] = useState('fruit-battery');
+  const [fruit, setFruit] = useState('柠檬');
+  const [electrodes, setElectrodes] = useState('锌片—铜片');
+  const [temp, setTemp] = useState(25);
+  const [chloride, setChloride] = useState('中');
+  const [peel, setPeel] = useState('橙皮');
+  const [dose, setDose] = useState(1.0);
+  const [time, setTime] = useState(20);
+  const [sbs, setSbs] = useState(6);
+  const [simulated, setSimulated] = useState(false);
+  const experiment = EXPERIMENTS.find(e => e.id === expId);
+
+  const simulationResult = useMemo(() => {
+    if (expId === 'fruit-battery') {
+      const fruitFactor = { '柠檬': 3, '橙子': 2, '苹果': 1, '葡萄柚': 2 }[fruit];
+      const electrodeFactor = { '锌片—铜片': 3, '铁片—铜片': 2, '铝片—铜片': 2 }[electrodes];
+      return { label: fruitFactor + electrodeFactor >= 5 ? '相对较高的电势差趋势' : fruitFactor + electrodeFactor >= 4 ? '中等电势差趋势' : '相对较低的电势差趋势', note: '该结果仅为变量关系示意。水果成熟度、接触面积、电极表面状态和内阻都会影响实测值；请使用电压表记录真实电压。' };
+    }
+    if (expId === 'thermochromic') {
+      const tempBand = temp < 20 ? '较低温区' : temp < 38 ? '中间温区' : '较高温区';
+      const color = chloride === '低' ? (temp < 30 ? '偏粉红的示意色' : '粉紫色示意') : chloride === '高' ? (temp < 30 ? '紫蓝色示意' : '偏蓝色示意') : (temp < 20 ? '偏粉红的示意色' : temp < 38 ? '紫色过渡示意' : '偏蓝色示意');
+      return { label: `${tempBand} · ${color}`, note: '仅为配位平衡教学示意，不是氯化钴凝胶的标定曲线。实际颜色取决于氯离子浓度、水活度、配比、凝胶状态及温度，应在教师审核下观察真实样品。' };
+    }
+    if (expId === 'fruit-adsorption') {
+      const factor = Math.min(1, (dose / 2.5) * (1 - Math.exp(-time / 25)) * (peel === '柚子皮' ? 0.88 : peel === '香蕉皮' ? 0.78 : 0.82));
+      return { label: factor > 0.65 ? '示意去除趋势：较明显' : factor > 0.35 ? '示意去除趋势：中等' : '示意去除趋势：较弱', note: '此处只展示“投加量和接触时间增加时，去除趋势可能变化”的定性模型，不输出伪造的吸附率。真实结果需通过统一取样、过滤和颗粒计数获得。' };
+    }
+    const response = sbs <= 3 ? '增韧组分较少，改善可能有限' : sbs <= 9 ? '可能出现较明显的韧性改善区间' : sbs <= 12 ? '需关注柔韧性与刚性之间的权衡' : '需重点检查相分离、表面缺陷及刚性下降';
+    return { label: response, note: '这是帮助提出假设的概念模型，不是实测性能或保证的最佳配方。请依据实际SBS牌号、溶解/分散情况、成型条件和重复测试结果判断。' };
+  }, [expId, fruit, electrodes, temp, chloride, peel, dose, time, sbs]);
+
+  useEffect(() => setSimulated(false), [expId, fruit, electrodes, temp, chloride, peel, dose, time, sbs]);
+
+  return <section className="page-section">
+    <PageHeading eyebrow="VIRTUAL EXPERIMENT" title="虚拟实验模拟台" description="先在线调整变量、形成预测，再到真实实验中验证。所有模拟输出均明确标记为教学示意，不替代实测数据。"/>
+    <div className="sim-layout">
+      <div className="panel sim-selector"><h3>选择实验主题</h3>{EXPERIMENTS.map(e => <button key={e.id} className={expId === e.id ? 'sim-choice active' : 'sim-choice'} onClick={() => setExpId(e.id)}><span>{e.icon}</span><div><b>{e.title}</b><small>{e.field} · {e.no}</small></div><ChevronRight size={16}/></button>)}</div>
+      <div className="panel sim-workspace">
+        <div className="panel-header"><div><span className="eyebrow">INTERACTIVE MODEL</span><h2>{experiment.title}</h2><p>{experiment.question}</p></div><span className="sim-badge">模拟实验</span></div>
+        <div className="sim-controls">
+          {expId === 'fruit-battery' && <>
+            <Field label="水果种类"><select value={fruit} onChange={e => setFruit(e.target.value)}>{['柠檬','橙子','苹果','葡萄柚'].map(x => <option key={x}>{x}</option>)}</select></Field>
+            <Field label="电极组合"><select value={electrodes} onChange={e => setElectrodes(e.target.value)}>{['锌片—铜片','铁片—铜片','铝片—铜片'].map(x => <option key={x}>{x}</option>)}</select></Field>
+            <div className="model-illustration"><span className="fruit-emoji">{fruit === '柠檬' ? '🍋' : fruit === '橙子' ? '🍊' : fruit === '苹果' ? '🍎' : '🍈'}</span><span className="wire-line"/><span className="meter">V</span><span className="electrode-label">{electrodes}</span></div>
+          </>}
+          {expId === 'thermochromic' && <>
+            <Field label={`模拟温度：${temp} ℃`}><input type="range" min="10" max="60" step="1" value={temp} onChange={e => setTemp(Number(e.target.value))}/></Field>
+            <Field label="氯离子相对水平（概念变量）"><select value={chloride} onChange={e => setChloride(e.target.value)}><option>低</option><option>中</option><option>高</option></select></Field>
+            <div className="thermo-display"><div className={`thermo-orb ${temp < 20 ? 'pink' : temp < 38 ? 'purple' : 'blue'}`}/><div><b>{temp} ℃</b><small>颜色状态仅作概念示意</small></div></div>
+          </>}
+          {expId === 'fruit-adsorption' && <>
+            <Field label="天然材料"><select value={peel} onChange={e => setPeel(e.target.value)}>{['橙皮','柚子皮','香蕉皮'].map(x => <option key={x}>{x}</option>)}</select></Field>
+            <Field label={`材料投加量：${dose.toFixed(1)} g`}><input type="range" min="0.2" max="2.5" step="0.1" value={dose} onChange={e => setDose(Number(e.target.value))}/></Field>
+            <Field label={`接触时间：${time} min`}><input type="range" min="5" max="60" step="5" value={time} onChange={e => setTime(Number(e.target.value))}/></Field>
+          </>}
+          {expId === 'plastic-reuse' && <>
+            <Field label={`SBS占总聚合物质量分数：${sbs}%`}><input type="range" min="0" max="20" step="1" value={sbs} onChange={e => setSbs(Number(e.target.value))}/></Field>
+            <div className="ratio-chips">{[0,3,6,9,12,15,20].map(v => <button key={v} className={sbs === v ? 'selected' : ''} onClick={() => setSbs(v)}>{v}%</button>)}</div>
+            <div className="polymer-bars"><div><span>PS基体</span><div className="bar"><i style={{width: `${100-sbs}%`}}/></div><b>{100-sbs}%</b></div><div><span>SBS组分</span><div className="bar sbs"><i style={{width: `${sbs*5}%`}}/></div><b>{sbs}%</b></div></div>
+          </>}
+        </div>
+        <div className="sim-result"><span className="result-kicker"><Activity size={15}/> 模型输出 · 定性趋势</span><h3>{simulated ? simulationResult.label : '调整变量后，点击“运行模拟”查看趋势'}</h3><p>{simulated ? simulationResult.note : '请注意：虚拟模拟帮助建立假设，不能当作实验测量数据或直接用于结论。'}</p><button className="btn primary" onClick={() => setSimulated(true)}><Play size={16}/> 运行模拟</button></div>
+        <div className="concept-note"><BookOpen size={17}/><p><b>对应科学问题：</b>{experiment.principle}</p></div>
+      </div>
+    </div>
+  </section>;
+}
+
+function RealLab({ message, setMessage }) {
+  const [code, setCode] = useState('');
+  const [student, setStudent] = useState('');
+  const [className, setClassName] = useState('');
+  const [room, setRoom] = useState(null);
+  const [entries, setEntries] = useState([]);
+  const [stage, setStage] = useState('准备与安全检查');
+  const [observation, setObservation] = useState('');
+  const [value, setValue] = useState('');
+  const [unit, setUnit] = useState('');
+  const [photo, setPhoto] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const loadEntries = async (sessionId) => {
+    if (!supabase) return;
+    const { data, error } = await supabase.from('lab_entries').select('id,student_label,class_name,stage,observation,measured_value,unit,created_at').eq('session_id', sessionId).order('created_at', { ascending: true });
+    if (error) { setMessage(`读取实验记录失败：${error.message}`); return; }
+    const baseRows = data || [];
+    if (baseRows.length === 0) { setEntries([]); return; }
+    const { data: mediaRows } = await supabase.from('lab_media').select('id,entry_id,file_path,file_name').in('entry_id', baseRows.map(row => row.id));
+    const mediaWithUrls = await Promise.all((mediaRows || []).map(async media => {
+      const { data: signed } = await supabase.storage.from('lab-media').createSignedUrl(media.file_path, 1800);
+      return { ...media, signedUrl: signed?.signedUrl || '' };
+    }));
+    setEntries(baseRows.map(row => ({ ...row, media: mediaWithUrls.filter(media => media.entry_id === row.id) })));
+  };
+
+  const joinRoom = async (e) => {
+    e.preventDefault(); setMessage('');
+    if (!supabase) return setMessage('平台尚未连接数据库。');
+    if (!code.trim() || !student.trim() || !className.trim()) return setMessage('请填写课堂邀请码、姓名或小组名、班级。');
+    setBusy(true);
+    const { data: authData } = await supabase.auth.getSession();
+    if (!authData.session) {
+      const { error: authError } = await supabase.auth.signInAnonymously();
+      if (authError) { setBusy(false); return setMessage(`匿名课堂身份创建失败：${authError.message}。请教师检查 Supabase Auth 是否启用了 Anonymous Sign-Ins。`); }
+    }
+    const { data, error } = await supabase.rpc('join_lab_room', {
+      p_room_code: code.trim().toUpperCase(),
+      p_student_label: student.trim(),
+      p_class_name: className.trim()
+    });
+    setBusy(false);
+    const joinedRoom = Array.isArray(data) ? data[0] : data;
+    if (error || !joinedRoom) return setMessage(error ? `加入失败：${error.message}` : '没有找到开放中的实验室，请核对邀请码或联系教师。');
+    setRoom(joinedRoom); await loadEntries(joinedRoom.id);
+  };
+
+  useEffect(() => {
+    if (!room || !supabase) return;
+    const channel = supabase.channel(`lab-entries-${room.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'lab_entries', filter: `session_id=eq.${room.id}` }, () => loadEntries(room.id)).subscribe();
+    const mediaChannel = supabase.channel(`lab-media-${room.id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'lab_media' }, () => loadEntries(room.id)).subscribe();
+    const sessionChannel = supabase.channel(`lab-session-${room.id}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'lab_sessions', filter: `id=eq.${room.id}` }, payload => setRoom(payload.new)).subscribe();
+    return () => { supabase.removeChannel(channel); supabase.removeChannel(mediaChannel); supabase.removeChannel(sessionChannel); };
+  }, [room?.id]);
+
+  const addEntry = async (e) => {
+    e.preventDefault(); setMessage('');
+    if (!room?.is_open) return setMessage('该实验室已关闭，无法继续提交。');
+    if (!observation.trim()) return setMessage('请先填写实验观察或操作记录。');
+    if (photo && photo.size > 8 * 1024 * 1024) return setMessage('实验照片不能超过8 MB，请压缩后重新选择。');
+    setBusy(true);
+    const { data, error } = await supabase.from('lab_entries').insert({ session_id: room.id, student_label: student.trim(), class_name: className.trim(), stage, observation: observation.trim(), measured_value: value === '' ? null : Number(value), unit: unit.trim() }).select('id').single();
+    if (error) { setBusy(false); return setMessage(`提交记录失败：${error.message}`); }
+    if (photo) {
+      const safe = photo.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_');
+      const path = `${data.id}/${Date.now()}_${safe}`;
+      const { error: uploadError } = await supabase.storage.from('lab-media').upload(path, photo, { upsert: false, cacheControl: '3600' });
+      if (!uploadError) {
+        const { error: metaError } = await supabase.from('lab_media').insert({ entry_id: data.id, file_path: path, file_name: photo.name, mime_type: photo.type || 'image/jpeg' });
+        if (metaError) setMessage(`记录已提交，但图片信息保存失败：${metaError.message}`);
+      } else setMessage(`记录已提交，但图片上传失败：${uploadError.message}`);
+    }
+    setObservation(''); setValue(''); setUnit(''); setPhoto(null); setBusy(false);
+    await loadEntries(room.id);
+  };
+
+  if (room) {
+    const experiment = EXPERIMENTS.find(x => x.id === room.experiment_id);
+    return <section className="page-section">
+      <PageHeading eyebrow="LIVE EXPERIMENT ROOM" title="真实实验记录室" description="在实验现场逐步记录操作、现象与测量数据；同一课堂邀请码中的成员可以实时查看记录。"/>
+      <div className="room-heading panel"><div><span className="live-dot"/> <b>{room.title}</b><p>{experiment?.title} · 邀请码：<strong>{room.room_code}</strong></p></div><span className={room.is_open ? 'room-status open' : 'room-status closed'}>{room.is_open ? '实验室开放中' : '实验室已关闭'}</span></div>
+      {!room.is_open && <Notice tone="warning">教师已关闭本实验室。历史记录仍可查看，但不能继续提交。</Notice>}
+      <div className="room-grid">
+        <form className="panel record-form" onSubmit={addEntry}>
+          <h2>记录一次真实操作</h2>
+          <p className="muted">建议使用小组名称或编号，避免公开不必要的个人信息。</p>
+          <Field label="当前操作环节"><select value={stage} onChange={e => setStage(e.target.value)}>{['准备与安全检查','材料称量','实验操作','现象观察','数据测量','结果分析','作品展示'].map(x => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="实验观察与操作记录 *"><textarea rows="5" value={observation} onChange={e => setObservation(e.target.value)} placeholder="记录做了什么、观察到什么现象，以及是否出现异常……" required/></Field>
+          <div className="form-grid two"><Field label="测量数值（选填）"><input type="number" step="any" value={value} onChange={e => setValue(e.target.value)} placeholder="例如 1.25"/></Field><Field label="单位（选填）"><input value={unit} onChange={e => setUnit(e.target.value)} placeholder="例如 V、g、mm"/></Field></div>
+          <label className="upload-zone small-upload"><ImagePlus size={23}/><b>{photo ? photo.name : '上传实验过程照片（选填）'}</b><small>仅支持 JPG、PNG，单张不超过 8 MB</small><input type="file" accept="image/png,image/jpeg" onChange={e => setPhoto(e.target.files?.[0] || null)}/></label>
+          <button className="btn primary full" disabled={busy || !room.is_open}>{busy ? '提交中…' : '提交并同步给课堂'} <Radio size={16}/></button>
+          <p className="privacy-note"><LockKeyhole size={13}/> 仅在开放的课堂邀请码内展示；请勿上传人脸或个人敏感信息。</p>
+        </form>
+        <div className="panel live-feed"><div className="feed-header"><div><h2>课堂实时记录</h2><p className="muted">新记录自动出现在这里</p></div><span className="live-pill"><i/> LIVE</span></div>
+          {entries.length === 0 ? <div className="empty-feed"><Activity size={30}/><b>还没有实验记录</b><span>提交第一条记录，开启课堂协作。</span></div> : <div className="entry-list">{entries.map((item, index) => <article className="entry-card" key={item.id}><div className="entry-meta"><b>{item.student_label}</b><span>{item.class_name}</span><time>{new Date(item.created_at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</time></div><span className="stage-pill">{item.stage}</span><p>{item.observation}</p>{item.measured_value !== null && <strong className="measured">{item.measured_value} {item.unit || ''}</strong>}{item.media?.filter(m => m.signedUrl).map(m => <a className="entry-photo" href={m.signedUrl} target="_blank" rel="noreferrer" key={m.id}><img src={m.signedUrl} alt={m.file_name}/><span>{m.file_name}</span></a>)}</article>)}</div>}
+        </div>
+      </div>
+      <button className="btn outline back-button" onClick={() => { setRoom(null); setEntries([]); }}>退出当前实验室</button>
+    </section>;
+  }
+
+  return <section className="page-section narrow">
+    <PageHeading eyebrow="REAL-WORLD EXPERIMENT" title="加入真实实验室" description="教师创建课堂实验室后，会提供一个邀请码。学生无需注册，输入邀请码、姓名或小组名称和班级即可加入。"/>
+    <form className="panel join-card" onSubmit={joinRoom}>
+      <div className="join-icon"><Radio size={28}/></div>
+      <h2>输入课堂邀请码</h2>
+      <p className="muted">邀请码由教师在管理后台创建并发放。</p>
+      <Field label="课堂邀请码"><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="例如：A7K9M2QF" maxLength={8} required/></Field>
+      <Field label="姓名或小组名称"><input value={student} onChange={e => setStudent(e.target.value)} placeholder="建议使用第一组、第二组等" required/></Field>
+      <Field label="班级"><input value={className} onChange={e => setClassName(e.target.value)} placeholder="例如：高一（2）班" required/></Field>
+      <button className="btn primary full" disabled={busy}>{busy ? '正在加入…' : '进入真实实验室'} <ChevronRight size={17}/></button>
+    </form>
+    <Notice tone="safety"><b>实验安全说明：</b>在线记录和实时共享不能替代教师现场指导。涉及乙酸乙酯、氯化钴等需特别管理的材料时，必须在学校批准的实验条件下，由教师进行风险评估和现场监管。</Notice>
+  </section>;
+}
+
+function SubmissionForm({ setMessage }) {
+  const [form, setForm] = useState(EMPTY_SUBMISSION);
   const [file, setFile] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [message, setMessage] = useState("");
-  const [approved, setApproved] = useState([]);
-  const [loadingList, setLoadingList] = useState(false);
-  const [adminEmail, setAdminEmail] = useState("");
-  const [adminPassword, setAdminPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (key, val) => setForm(old => ({ ...old, [key]: val }));
+  const submit = async e => {
+    e.preventDefault(); setMessage('');
+    if (!supabase) return setMessage('平台尚未连接数据库。');
+    if (file && file.size > 15 * 1024 * 1024) return setMessage('附件不能超过15 MB。');
+    setBusy(true);
+    const id = crypto.randomUUID();
+    const { error } = await supabase.from('submissions').insert({ ...form, id, status: 'pending' });
+    if (error) { setBusy(false); return setMessage(`提交失败：${error.message}`); }
+    if (file) {
+      const safe = file.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, '_');
+      const path = `${id}/${Date.now()}_${safe}`;
+      const { error: uploadError } = await supabase.storage.from('experiment-files').upload(path, file, { upsert: false });
+      if (!uploadError) {
+        const { error: metaError } = await supabase.from('submission_files').insert({ submission_id: id, file_path: path, file_name: file.name, file_size: file.size, mime_type: file.type || 'application/octet-stream' });
+        if (metaError) setMessage(`方案已提交，但附件记录失败：${metaError.message}`);
+      } else setMessage(`方案已提交，但附件上传失败：${uploadError.message}`);
+    }
+    setForm(EMPTY_SUBMISSION); setFile(null); setBusy(false);
+    setMessage('提交成功！目前为待教师审核状态，审核通过后才会进入公开展示。');
+  };
+  return <section className="page-section narrow"><PageHeading eyebrow="SUBMIT YOUR IDEA" title="提交个人实验方案" description="在线填写完整方案，可附加 Word、PDF 或实验设计图片。教师审核通过后才会公开。"/>
+    <form className="panel submission-form" onSubmit={submit}>
+      <div className="form-section-title"><span>01</span><div><b>基本信息</b><small>每位学生独立填写</small></div></div>
+      <div className="form-grid two"><Field label="姓名"><input required value={form.student_name} onChange={e => set('student_name', e.target.value)}/></Field><Field label="班级"><input required value={form.class_name} onChange={e => set('class_name', e.target.value)}/></Field></div>
+      <Field label="实验主题"><select value={form.experiment_id} onChange={e => set('experiment_id', e.target.value)}>{EXPERIMENTS.map(x => <option key={x.id} value={x.id}>{x.no} · {x.title}</option>)}</select></Field>
+      <Field label="方案名称"><input required value={form.title} onChange={e => set('title', e.target.value)} placeholder="请填写方案标题"/></Field>
+      <div className="form-section-title"><span>02</span><div><b>实验设计内容</b><small>请按要求说明设计依据与实施细节</small></div></div>
+      <Field label="实验目的与探究问题"><textarea required rows="3" value={form.objective} onChange={e => set('objective', e.target.value)}/></Field>
+      <Field label="实验原理"><textarea rows="3" value={form.principle} onChange={e => set('principle', e.target.value)}/></Field>
+      <Field label="材料与器材"><textarea rows="3" value={form.materials} onChange={e => set('materials', e.target.value)}/></Field>
+      <Field label="变量控制与对照设计"><textarea rows="3" value={form.variables} onChange={e => set('variables', e.target.value)}/></Field>
+      <Field label="实验步骤"><textarea required rows="5" value={form.procedure} onChange={e => set('procedure', e.target.value)}/></Field>
+      <Field label="预期现象与结果"><textarea rows="3" value={form.expected} onChange={e => set('expected', e.target.value)}/></Field>
+      <Field label="安全措施及废弃物处理"><textarea rows="3" value={form.safety} onChange={e => set('safety', e.target.value)}/></Field>
+      <Field label="数据记录与评价计划"><textarea rows="3" value={form.data_plan} onChange={e => set('data_plan', e.target.value)}/></Field>
+      <div className="form-section-title"><span>03</span><div><b>上传附件</b><small>可选，单个文件不超过15 MB</small></div></div>
+      <label className="upload-zone"><ImagePlus size={26}/><b>{file ? file.name : '选择 Word、PDF、Excel 或图片'}</b><small>PDF / DOC / DOCX / XLS / XLSX / PNG / JPG</small><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={e => setFile(e.target.files?.[0] || null)}/></label>
+      <label className="checkline"><input type="checkbox" required/> 我确认方案内容由本人或本组设计，并理解需经教师审核后才能公开。</label>
+      <button className="btn primary full" disabled={busy}>{busy ? '提交中…' : '提交实验方案'} <UploadCloud size={16}/></button>
+    </form>
+  </section>;
+}
+
+function Gallery({ setMessage }) {
+  const [rows, setRows] = useState([]);
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    if (!supabase) { setBusy(false); return; }
+    const load = async () => { const { data, error } = await supabase.from('submissions').select('id,experiment_id,class_name,title,objective,principle,materials,variables,procedure,expected,safety,data_plan,created_at').eq('status', 'approved').order('created_at', { ascending: false }); if (!error) setRows(data || []); else setMessage(`展示墙读取失败：${error.message}`); setBusy(false); };
+    load();
+    const channel = supabase.channel('approved-submissions-live').on('postgres_changes', { event: '*', schema: 'public', table: 'submissions' }, load).subscribe();
+    return () => supabase.removeChannel(channel);
+  }, []);
+  return <section className="page-section"><PageHeading eyebrow="CLASSROOM SHOWCASE" title="审核通过的探究成果" description="这里展示经教师审核公开的实验方案；真实实验的动态记录请进入对应课堂邀请码。"/>
+    {busy ? <div className="empty-state">正在加载…</div> : rows.length === 0 ? <div className="empty-state"><ClipboardList size={34}/><b>暂时还没有公开方案</b><span>等待教师审核通过第一份作品。</span></div> : <div className="gallery-grid">{rows.map(r => <article className="panel gallery-card" key={r.id}><span className="stage-pill">{EXPERIMENTS.find(e => e.id === r.experiment_id)?.field || '探究'}</span><h3>{r.title}</h3><p className="muted">{r.class_name} · {new Date(r.created_at).toLocaleDateString('zh-CN')}</p><b>探究目的</b><p>{r.objective}</p><details><summary>查看完整方案</summary>{[['实验原理',r.principle],['材料器材',r.materials],['变量控制',r.variables],['实验步骤',r.procedure],['预期结果',r.expected],['安全措施',r.safety],['数据评价',r.data_plan]].filter(x => x[1]).map(([k,v]) => <p key={k}><strong>{k}：</strong>{v}</p>)}</details></article>)}</div>}
+  </section>;
+}
+
+function TeacherPanel({ session, setMessage }) {
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
+  const [rows, setRows] = useState([]); const [rooms, setRooms] = useState([]); const [filter, setFilter] = useState('pending');
+  const [review, setReview] = useState({}); const [score, setScore] = useState({}); const [roomTitle, setRoomTitle] = useState(''); const [roomExp, setRoomExp] = useState('fruit-battery'); const [busy, setBusy] = useState(false);
+  const [viewingRoom, setViewingRoom] = useState(null); const [viewingEntries, setViewingEntries] = useState([]);
+  const isTeacherSession = Boolean(session && session.user && session.user.is_anonymous !== true);
+  const load = async () => {
+    if (!supabase || !session) return;
+    setBusy(true);
+    const [subRes, roomRes] = await Promise.all([
+      supabase.from('submissions').select('*').order('created_at', { ascending: false }),
+      supabase.from('lab_sessions').select('*').order('created_at', { ascending: false })
+    ]);
+    if (subRes.error) setMessage(`方案读取失败：${subRes.error.message}`); else setRows(subRes.data || []);
+    if (roomRes.error && !String(roomRes.error.message).includes('lab_sessions')) setMessage(`实验室读取失败：${roomRes.error.message}`); else setRooms(roomRes.data || []);
+    setBusy(false);
+  };
+  useEffect(() => { if (session) load(); }, [session]);
+  const loadRoomEntries = async roomId => {
+    const { data, error } = await supabase.from('lab_entries').select('*').eq('session_id', roomId).order('created_at', { ascending: true });
+    if (error) { setMessage(`读取课堂记录失败：${error.message}`); return; }
+    const baseRows = data || [];
+    if (!baseRows.length) { setViewingEntries([]); return; }
+    const { data: mediaRows } = await supabase.from('lab_media').select('id,entry_id,file_path,file_name').in('entry_id', baseRows.map(row => row.id));
+    const mediaWithUrls = await Promise.all((mediaRows || []).map(async media => {
+      const { data: signed } = await supabase.storage.from('lab-media').createSignedUrl(media.file_path, 1800);
+      return { ...media, signedUrl: signed?.signedUrl || '' };
+    }));
+    setViewingEntries(baseRows.map(row => ({ ...row, media: mediaWithUrls.filter(media => media.entry_id === row.id) })));
+  };
+  useEffect(() => {
+    if (!viewingRoom || !supabase) return;
+    loadRoomEntries(viewingRoom.id);
+    const channel = supabase.channel(`teacher-room-${viewingRoom.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'lab_entries', filter: `session_id=eq.${viewingRoom.id}` }, () => loadRoomEntries(viewingRoom.id)).subscribe();
+    return () => supabase.removeChannel(channel);
+  }, [viewingRoom?.id]);
+  const login = async e => { e.preventDefault(); if (!supabase) return setMessage('当前网页未配置 Supabase，请检查 GitHub Actions Secrets。'); const { error } = await supabase.auth.signInWithPassword({ email, password }); if (error) setMessage(`登录失败：${error.message}`); else setMessage('教师登录成功。'); };
+  const changeStatus = async (row, status) => {
+    const payload = { status, reviewed_at: new Date().toISOString(), reviewed_by: session.user.id, review_feedback: review[row.id] || '', review_score: score[row.id] === '' || score[row.id] == null ? null : Number(score[row.id]) };
+    const { error } = await supabase.from('submissions').update(payload).eq('id', row.id);
+    if (error) setMessage(`审核操作失败：${error.message}`); else { setMessage(status === 'approved' ? '方案已审核通过并公开。' : '已退回修改，建议教师通过课堂或班级渠道告知学生修改意见。'); load(); }
+  };
+  const createRoom = async e => {
+    e.preventDefault();
+    if (!roomTitle.trim()) return setMessage('请填写实验室名称。');
+    const roomCode = Array.from(crypto.getRandomValues(new Uint8Array(5))).map(n => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]).join('');
+    const { data, error } = await supabase.from('lab_sessions').insert({ room_code: roomCode, title: roomTitle.trim(), experiment_id: roomExp, is_open: true, created_by: session.user.id }).select().single();
+    if (error) setMessage(`创建实验室失败：${error.message}`); else { setMessage(`实验室已创建，邀请码：${data.room_code}`); setRoomTitle(''); load(); }
+  };
+  const closeRoom = async room => {
+    const { error } = await supabase.from('lab_sessions').update({ is_open: false, closed_at: new Date().toISOString() }).eq('id', room.id);
+    if (error) setMessage(`关闭实验室失败：${error.message}`); else { setMessage(`实验室 ${room.room_code} 已关闭。`); load(); }
+  };
+  const filtered = filter === 'all' ? rows : rows.filter(r => r.status === filter);
+  const counts = { pending: rows.filter(r => r.status === 'pending').length, approved: rows.filter(r => r.status === 'approved').length, rejected: rows.filter(r => r.status === 'rejected').length };
+
+  if (!isTeacherSession) return <section className="page-section narrow"><PageHeading eyebrow="TEACHER WORKSPACE" title="教师管理后台" description="教师登录后审核方案、查看课堂实验记录并创建实时实验室。"/>{session?.user?.is_anonymous && <Notice tone="warning">当前浏览器使用的是学生匿名课堂身份。请使用教师邮箱和密码登录管理账号。</Notice>}<form className="panel login-card" onSubmit={login}><div className="login-icon"><ShieldCheck size={26}/></div><h2>教师账号登录</h2><p className="muted">使用你在 Supabase Authentication 中创建并加入 admin_users 的邮箱和密码。</p><Field label="教师邮箱"><input type="email" value={email} onChange={e => setEmail(e.target.value)} required/></Field><Field label="登录密码"><input type="password" value={password} onChange={e => setPassword(e.target.value)} required/></Field><button className="btn primary full"><LogIn size={16}/> 登录管理后台</button></form></section>;
+
+  return <section className="page-section"><PageHeading eyebrow="TEACHER WORKSPACE" title="教师管理后台" description="集中审核学生方案、创建课堂实时实验室，并管理实验进展。"/>
+    <div className="teacher-toolbar panel"><div><b>{session.user.email}</b><small>教师管理员已登录</small></div><div className="toolbar-buttons"><button className="btn outline" onClick={load}><RefreshCw size={15}/> 刷新</button><button className="btn outline" onClick={() => supabase.auth.signOut()}><LogOut size={15}/> 退出登录</button></div></div>
+    <div className="admin-stats"><div><small>全部方案</small><b>{rows.length}</b></div><div><small>待审核</small><b>{counts.pending}</b></div><div><small>已公开</small><b>{counts.approved}</b></div><div><small>已退回</small><b>{counts.rejected}</b></div></div>
+    <div className="teacher-columns"><div className="panel teacher-rooms"><div className="panel-title"><div><h2>创建实时实验室</h2><p className="muted">创建后将邀请码发给学生，全班可同步记录操作。</p></div><Radio size={23}/></div>
+      <form onSubmit={createRoom}><Field label="实验室名称"><input value={roomTitle} onChange={e => setRoomTitle(e.target.value)} placeholder="例如：高一（2）班水果电池探究" required/></Field><Field label="实验主题"><select value={roomExp} onChange={e => setRoomExp(e.target.value)}>{EXPERIMENTS.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}</select></Field><button className="btn primary full">创建课堂邀请码</button></form>
+      <h3 className="subheading">实验室列表</h3>{rooms.length === 0 ? <p className="muted">还没有创建实时实验室。</p> : rooms.map(r => <div className="room-admin-card" key={r.id}><div><b>{r.title}</b><strong>{r.room_code}</strong><small>{EXPERIMENTS.find(e => e.id === r.experiment_id)?.title}</small></div><div><span className={r.is_open ? 'room-status open' : 'room-status closed'}>{r.is_open ? '开放' : '已关闭'}</span><button className="text-button" onClick={() => setViewingRoom(r)}>查看记录</button>{r.is_open && <button className="text-button danger-text" onClick={() => closeRoom(r)}>关闭</button>}</div></div>)}
+      {viewingRoom && <div className="teacher-live-view"><div className="feed-header"><div><b>课堂记录：{viewingRoom.title}</b><p className="muted">邀请码 {viewingRoom.room_code} · 实时更新</p></div><button className="text-button" onClick={() => {setViewingRoom(null);setViewingEntries([]);}}>关闭视图</button></div>{viewingEntries.length === 0 ? <p className="muted">暂时没有学生记录。</p> : viewingEntries.map(entry => <div className="teacher-entry" key={entry.id}><b>{entry.student_label} · {entry.stage}</b><small>{entry.class_name} · {new Date(entry.created_at).toLocaleString('zh-CN')}</small><p>{entry.observation}</p>{entry.measured_value !== null && <strong>{entry.measured_value} {entry.unit || ''}</strong>}{entry.media?.filter(m => m.signedUrl).map(m => <a className="entry-photo" href={m.signedUrl} target="_blank" rel="noreferrer" key={m.id}><img src={m.signedUrl} alt={m.file_name}/><span>{m.file_name}</span></a>)}</div>)}</div>}
+    </div><div className="panel teacher-reviews"><div className="panel-title"><div><h2>方案审核</h2><p className="muted">评分与审核意见将写入记录。</p></div><ClipboardList size={23}/></div>
+      <div className="filter-tabs">{[['pending','待审核'],['approved','已公开'],['rejected','已退回'],['all','全部']].map(([v,l]) => <button className={filter === v ? 'active' : ''} key={v} onClick={() => setFilter(v)}>{l}</button>)}</div>
+      {busy ? <p className="muted">正在加载…</p> : filtered.length === 0 ? <div className="empty-feed"><ClipboardList/><b>当前没有方案</b></div> : <div className="review-list">{filtered.map(r => <article className="review-card" key={r.id}><div className="review-head"><span className={`status ${r.status}`}>{r.status === 'pending' ? '待审核' : r.status === 'approved' ? '已公开' : '已退回'}</span><small>{r.student_name} · {r.class_name}</small></div><h3>{r.title}</h3><p><b>探究目的：</b>{r.objective}</p><details><summary>查看完整方案</summary>{[['原理',r.principle],['材料',r.materials],['变量',r.variables],['步骤',r.procedure],['预期',r.expected],['安全',r.safety],['数据评价',r.data_plan]].map(([k,v]) => v && <p key={k}><b>{k}：</b>{v}</p>)}</details><div className="review-fields"><Field label="审核评分（0—100）"><input type="number" min="0" max="100" value={score[r.id] ?? r.review_score ?? ''} onChange={e => setScore(old => ({ ...old, [r.id]: e.target.value }))}/></Field><Field label="审核意见"><textarea rows="2" value={review[r.id] ?? r.review_feedback ?? ''} onChange={e => setReview(old => ({ ...old, [r.id]: e.target.value }))} placeholder="指出优点、问题和修改建议"/></Field></div><div className="review-actions">{r.status !== 'approved' && <button className="btn approve" onClick={() => changeStatus(r, 'approved')}><CheckCircle2 size={15}/> 通过并公开</button>}{r.status !== 'rejected' && <button className="btn reject" onClick={() => changeStatus(r, 'rejected')}>退回修改</button>}</div></article>)}</div>}
+    </div></div>
+  </section>;
+}
+
+function Home({ setTab }) {
+  return <section className="hero-wrap"><div className="hero"><div className="hero-copy"><span className="eyebrow">STEM × GREEN CHEMISTRY</span><h1>让化学实验连接生活，<br/><em>让绿色创新改变世界。</em></h1><p>课前虚拟模拟形成假设，课中真实实验采集证据，课后共享数据并反思优化。把每一次实验探索变成可记录、可讨论、可改进的学习过程。</p><div className="hero-actions"><button className="btn primary" onClick={() => setTab('sim')}>开始虚拟实验 <Play size={16}/></button><button className="btn ghost" onClick={() => setTab('lab')}>进入真实实验室 <Activity size={16}/></button></div><div className="hero-note"><ShieldCheck size={16}/> 虚拟模拟与真实测量分开标注 · 教师审核与课堂邀请码管理</div></div><div className="hero-art"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-leaf">✳</div><div className="art-glass"><FlaskConical size={112} strokeWidth={1.1}/><span/></div><div className="art-tag tag-top">EXPLORE</div><div className="art-tag tag-bottom">RE-GENERATE</div></div></div>
+    <div className="stats-strip"><div><b>04</b><span>主题实验</span></div><div><b>02</b><span>学习方式</span></div><div><b>LIVE</b><span>课堂实时记录</span></div><div><b>STEM</b><span>跨学科实践</span></div></div>
+    <section className="section"><div className="section-heading"><div><span className="eyebrow">EXPLORE & CREATE</span><h2>四大实验主题</h2><p>从能源探究到资源回收，构建递进式绿色创新实验体系。</p></div></div><div className="experiment-grid">{EXPERIMENTS.map(e => <ExperimentCard key={e.id} experiment={e} onSelect={() => setTab('sim')}/>)}</div></section>
+    <section className="callout"><div><span className="eyebrow">SIMULATE · EXPERIMENT · REFLECT</span><h2>先预测，再验证，让数据说话。</h2><p>虚拟模型用于提出假设，线下实验用于获取证据，课堂实时空间用于协作分析。</p></div><button className="btn light" onClick={() => setTab('lab')}>加入课堂实验 <ChevronRight size={16}/></button></section>
+  </section>;
+}
+
+export default function App() {
+  const [tab, setTab] = useState('home');
+  const [message, setMessage] = useState('');
   const [session, setSession] = useState(null);
-  const [adminRows, setAdminRows] = useState([]);
-  const [adminBusy, setAdminBusy] = useState(false);
-  const [filter, setFilter] = useState("all");
   const [mobileMenu, setMobileMenu] = useState(false);
-
-  const selectedExperiment = experiments.find(e => e.id === form.experiment_id) || experiments[0];
-
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: listener } = supabase.auth.onAuthStateChange((_event, current) => setSession(current));
     return () => listener.subscription.unsubscribe();
   }, []);
-
-  const loadApproved = async () => {
-    if (!supabase) return;
-    setLoadingList(true);
-    const { data, error } = await supabase.from("submissions")
-      .select("id,experiment_id,student_name,class_name,title,objective,principle,materials,variables,procedure,expected,safety,data_plan,created_at")
-      .eq("status", "approved").order("created_at", { ascending: false });
-    if (!error) setApproved(data || []);
-    setLoadingList(false);
-  };
-
-  const loadAdminRows = async () => {
-    if (!supabase || !session) return;
-    setAdminBusy(true);
-    const { data, error } = await supabase.from("submissions")
-      .select("*").order("created_at", { ascending: false });
-    if (!error) setAdminRows(data || []);
-    else setMessage("读取管理列表失败：" + error.message);
-    setAdminBusy(false);
-  };
-
-  useEffect(() => {
-    if (!supabase) return;
-    loadApproved();
-    const channel = supabase.channel("public-submission-updates")
-      .on("postgres_changes", { event: "*", schema: "public", table: "submissions" }, () => loadApproved())
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, []);
-
-  useEffect(() => { if (session) loadAdminRows(); }, [session]);
-
-  const setField = (key, value) => setForm(old => ({ ...old, [key]: value }));
-
-  const submit = async (event) => {
-    event.preventDefault();
-    setMessage("");
-    if (!supabase) return setMessage("请先完成 Supabase 配置，平台才能接收真实提交。");
-    if (!form.student_name.trim() || !form.class_name.trim() || !form.title.trim() || !form.objective.trim() || !form.procedure.trim()) {
-      return setMessage("请至少填写姓名、班级、方案名称、实验目的和实验步骤。");
-    }
-    setSubmitting(true);
-    const submissionId = crypto.randomUUID();
-    const payload = { ...form, id: submissionId, status: "pending" };
-    const { error: insertError } = await supabase.from("submissions").insert(payload);
-    if (insertError) {
-      setSubmitting(false);
-      return setMessage("提交失败：" + insertError.message);
-    }
-    if (file) {
-      const safeName = file.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, "_");
-      const path = `${submissionId}/${Date.now()}_${safeName}`;
-      const { error: uploadError } = await supabase.storage.from("experiment-files").upload(path, file, {
-        cacheControl: "3600", upsert: false
-      });
-      if (uploadError) {
-        setSubmitting(false);
-        return setMessage("方案已保存，但附件上传失败：" + uploadError.message + "。请在教师端核查或重新提交附件。");
-      }
-      const { error: attachError } = await supabase.from("submission_files").insert({
-        submission_id: submissionId, file_path: path, file_name: file.name, file_size: file.size, mime_type: file.type || "application/octet-stream"
-      });
-      if (attachError) {
-        setSubmitting(false);
-        return setMessage("方案已保存，但附件信息登记失败：" + attachError.message);
-      }
-    }
-    setForm(emptyForm);
-    setFile(null);
-    setSubmitting(false);
-    setMessage("提交成功！当前状态为“待教师审核”，审核通过后将向全班公开。");
-  };
-
-  const signIn = async (event) => {
-    event.preventDefault();
-    if (!supabase) return setMessage("请先配置 Supabase。");
-    const { error } = await supabase.auth.signInWithPassword({ email: adminEmail, password: adminPassword });
-    setMessage(error ? "登录失败：" + error.message : "登录成功。");
-  };
-
-  const updateStatus = async (id, status) => {
-    if (!supabase) return;
-    const { error } = await supabase.from("submissions").update({ status, reviewed_at: new Date().toISOString() }).eq("id", id);
-    if (error) setMessage("审核操作失败：" + error.message);
-    else { setMessage(status === "approved" ? "已审核通过并公开。" : "已退回修改。"); await loadAdminRows(); await loadApproved(); }
-  };
-
-  const downloadAttachment = async (submissionId) => {
-    const { data: rows, error } = await supabase.from("submission_files").select("*").eq("submission_id", submissionId);
-    if (error || !rows?.length) return setMessage("未找到附件。");
-    const { data, error: signedError } = await supabase.storage.from("experiment-files").createSignedUrl(rows[0].file_path, 120);
-    if (signedError) return setMessage("附件读取失败：" + signedError.message);
-    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
-  };
-
-  const exportCsv = () => {
-    const headers = ["实验项目","姓名","班级","方案名称","实验目的","实验原理","材料器材","变量控制","实验步骤","预期结果","安全注意","数据计划","提交时间","审核状态"];
-    const rows = adminRows.map(r => [
-      experiments.find(e=>e.id===r.experiment_id)?.title || r.experiment_id,
-      r.student_name,r.class_name,r.title,r.objective,r.principle,r.materials,r.variables,r.procedure,r.expected,r.safety,r.data_plan,r.created_at,r.status
-    ]);
-    const csv = [headers, ...rows].map(row => row.map(v => `"${String(v ?? "").replaceAll('"','""')}"`).join(",")).join("\r\n");
-    const blob = new Blob(["\ufeff"+csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob); const a = document.createElement("a");
-    a.href=url; a.download="STEM绿色化学实验方案汇总.csv"; a.click(); URL.revokeObjectURL(url);
-  };
-
-  const counts = useMemo(() => ({
-    approved: adminRows.filter(r=>r.status==="approved").length,
-    pending: adminRows.filter(r=>r.status==="pending").length,
-    rejected: adminRows.filter(r=>r.status==="rejected").length
-  }), [adminRows]);
-  const shownAdminRows = filter === "all" ? adminRows : adminRows.filter(r=>r.status===filter);
-
-  const nav = [
-    ["home","平台首页",Leaf],["experiments","实验中心",FlaskConical],
-    ["submit","提交方案",UploadCloud],["gallery","方案展示",Users],["admin","教师后台",ShieldCheck]
-  ];
-
+  const currentLabel = NAV.find(x => x[0] === tab)?.[1] || '首页';
   return <div className="app-shell">
-    <header className="topbar">
-      <a className="brand" href="#" onClick={e=>{e.preventDefault();setTab("home")}}>
-        <span className="brand-mark"><Leaf size={22}/></span>
-        <span><b>绿色化学·创想实验室</b><small>STEM GREEN CHEMISTRY LAB</small></span>
-      </a>
-      <button className="mobile-toggle" onClick={()=>setMobileMenu(!mobileMenu)}><Menu/></button>
-      <nav className={mobileMenu ? "nav open" : "nav"}>
-        {nav.map(([id,label,Icon])=><button key={id} className={tab===id?"active":""} onClick={()=>{setTab(id);setMobileMenu(false);setMessage("");}}><Icon size={16}/>{label}</button>)}
-      </nav>
-      <span className="top-status"><span className={isConfigured?"dot live":"dot"}></span>{isConfigured?"在线服务已配置":"演示预览模式"}</span>
-    </header>
-
-    <main>
-      {!isConfigured && <ConfigNotice/>}
-      {message && <div className="notice message"><span>{message}</span><button onClick={()=>setMessage("")}><X size={16}/></button></div>}
-
-      {tab==="home" && <section className="hero-wrap">
-        <div className="hero">
-          <div className="hero-copy">
-            <span className="eyebrow"><span className="eyebrow-line"></span> STEM × GREEN CHEMISTRY</span>
-            <h1>让化学实验连接生活，<br/><em>让绿色创新</em>改变世界。</h1>
-            <p>以真实问题为起点，以实验探究为路径。围绕能源、材料、环境与回收四大主题，开启你的绿色化学创新之旅。</p>
-            <div className="hero-actions"><button className="btn primary" onClick={()=>setTab("experiments")}>进入实验中心 <ChevronRight size={17}/></button><button className="btn ghost" onClick={()=>setTab("submit")}>提交我的方案 <UploadCloud size={17}/></button></div>
-            <div className="hero-note"><ShieldCheck size={16}/> 教师审核后公开 · 每位学生独立提交</div>
-          </div>
-          <div className="hero-art"><div className="art-orbit orbit-one"></div><div className="art-orbit orbit-two"></div><div className="art-leaf">✳</div><div className="art-glass"><FlaskConical size={112} strokeWidth={1.1}/><span></span></div><div className="art-tag tag-top">LOW-COST</div><div className="art-tag tag-bottom">RE-GENERATE</div></div>
-        </div>
-        <div className="stats-strip">
-          <div><b>04</b><span>主题实验</span></div><div><b>01</b><span>在线提交入口</span></div><div><b>∞</b><span>创意方案可能</span></div><div><b>STEM</b><span>跨学科实践</span></div>
-        </div>
-        <section className="section">
-          <div className="section-heading"><div><span className="eyebrow">EXPLORE & CREATE</span><h2>四大实验主题</h2><p>由基础探究走向综合实践，逐步形成完整的STEM探究能力。</p></div><button className="text-link" onClick={()=>setTab("experiments")}>查看全部实验 <ChevronRight size={16}/></button></div>
-          <div className="experiment-grid">{experiments.map(e=><ExperimentCard key={e.id} exp={e} onClick={()=>{setForm({...emptyForm,experiment_id:e.id});setTab("submit")}}/>)}</div>
-        </section>
-        <section className="callout"><div><span className="eyebrow">FROM IDEA TO EVIDENCE</span><h2>你的实验方案，值得被看见。</h2><p>独立设计、在线提交、教师审核、全班共享。让每一次尝试都成为可交流、可改进的学习成果。</p></div><button className="btn light" onClick={()=>setTab("submit")}>开始提交 <ChevronRight size={17}/></button></section>
-      </section>}
-
-      {tab==="experiments" && <section className="page-section">
-        <PageTitle eyebrow="EXPERIMENT LIBRARY" title="实验中心" desc="依据项目申报书设置四个梯度递进的绿色创新实验。选择主题，提交你的实验设计。"/>
-        <div className="experiment-grid">{experiments.map(e=><ExperimentCard key={e.id} exp={e} onClick={()=>{setForm({...emptyForm,experiment_id:e.id});setTab("submit")}} detailed/>)}</div>
-        <div className="notice safety"><AlertTriangle/><div><b>实验安全提示</b><p>本平台用于教学设计交流，不替代教师现场指导和学校实验室安全管理。尤其是含氯化钴体系及塑料溶解/改性实验，须由教师依据实际试剂、浓度、溶剂安全数据表和学校制度审核后实施；不得仅凭平台方案自行开展。</p></div></div>
-      </section>}
-
-      {tab==="submit" && <section className="page-section narrow">
-        <PageTitle eyebrow="SUBMIT YOUR IDEA" title="提交个人实验方案" desc="每位学生独立填写。提交后先进入教师审核区，审核通过后才会展示给全班。"/>
-        <form className="form-card" onSubmit={submit}>
-          <div className="form-section-title"><span>01</span><div><b>基本信息</b><small>请填写真实姓名与班级，便于教师整理反馈。</small></div></div>
-          <div className="form-grid two">
-            <Field label="姓名 *"><input required value={form.student_name} onChange={e=>setField("student_name",e.target.value)} placeholder="请输入姓名"/></Field>
-            <Field label="班级 *"><input required value={form.class_name} onChange={e=>setField("class_name",e.target.value)} placeholder="例如：高一（2）班"/></Field>
-          </div>
-          <Field label="选择实验主题 *"><select value={form.experiment_id} onChange={e=>setField("experiment_id",e.target.value)}>{experiments.map(e=><option value={e.id} key={e.id}>{e.no} · {e.title}</option>)}</select></Field>
-          <div className="selected-exp"><span>{selectedExperiment.image}</span><div><b>{selectedExperiment.title}</b><small>{selectedExperiment.prompt}</small></div></div>
-          <Field label="方案名称 *"><input required value={form.title} onChange={e=>setField("title",e.target.value)} placeholder="为你的实验方案拟定一个名称"/></Field>
-          <div className="form-section-title"><span>02</span><div><b>实验设计</b><small>尽量具体、可操作；不确定的内容可标注“待验证”。</small></div></div>
-          <Field label="实验目的与探究问题 *"><textarea required rows="3" value={form.objective} onChange={e=>setField("objective",e.target.value)} placeholder="你想解决什么问题？准备探究什么变量？"/></Field>
-          <Field label="实验原理"><textarea rows="3" value={form.principle} onChange={e=>setField("principle",e.target.value)} placeholder="写出涉及的化学原理及跨学科知识。"/></Field>
-          <Field label="材料与器材"><textarea rows="3" value={form.materials} onChange={e=>setField("materials",e.target.value)} placeholder="列出材料、器材及拟使用的用量；危险试剂须注明浓度和安全依据。"/></Field>
-          <Field label="变量控制与对照设计"><textarea rows="3" value={form.variables} onChange={e=>setField("variables",e.target.value)} placeholder="自变量、因变量、控制变量、对照组如何设置？"/></Field>
-          <Field label="实验步骤 *"><textarea required rows="5" value={form.procedure} onChange={e=>setField("procedure",e.target.value)} placeholder="分步骤描述实验流程，并说明如何记录现象和数据。"/></Field>
-          <Field label="预期现象与结果"><textarea rows="3" value={form.expected} onChange={e=>setField("expected",e.target.value)} placeholder="预测可能出现的现象，并说明判断依据。"/></Field>
-          <Field label="安全措施与废弃物处理"><textarea rows="3" value={form.safety} onChange={e=>setField("safety",e.target.value)} placeholder="个人防护、教师监管、风险点、废液/废料分类处理方式。"/></Field>
-          <Field label="数据记录与评价计划"><textarea rows="3" value={form.data_plan} onChange={e=>setField("data_plan",e.target.value)} placeholder="计划记录哪些数据？如何比较实验效果？"/></Field>
-          <div className="form-section-title"><span>03</span><div><b>附件上传</b><small>可上传实验方案、设计草图、数据表或照片。</small></div></div>
-          <label className="upload-zone"><UploadCloud size={28}/><b>{file ? file.name : "点击选择或拖入文件"}</b><small>支持 PDF、DOC、DOCX、XLS、XLSX、PNG、JPG；单个文件建议不超过 15 MB</small><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={e=>setFile(e.target.files?.[0]||null)}/>{file && <button type="button" className="remove-file" onClick={e=>{e.preventDefault();setFile(null)}}><XCircle size={15}/> 移除附件</button>}</label>
-          <label className="checkline"><input type="checkbox" required/> 我确认提交内容为本人设计，并理解方案需经教师审核后才会公开。</label>
-          <button className="btn primary submit-btn" disabled={submitting}>{submitting?"正在提交…":"提交实验方案"} <UploadCloud size={17}/></button>
-          <p className="privacy-note"><ShieldCheck size={14}/> 个人信息仅用于课程教学管理；公开展示时建议教师隐藏学生姓名或仅展示班级与方案内容。</p>
-        </form>
-      </section>}
-
-      {tab==="gallery" && <section className="page-section">
-        <PageTitle eyebrow="STUDENT WORKS" title="优秀方案展示" desc="仅展示教师审核通过的方案。新提交内容不会直接公开。"/>
-        {!isConfigured ? <div className="empty-state"><Users size={34}/><b>等待平台连接</b><p>完成数据库配置并有方案通过审核后，这里将自动显示全班作品。</p></div> :
-          loadingList ? <div className="empty-state"><RefreshCw className="spin"/><p>正在加载方案…</p></div> :
-          approved.length===0 ? <div className="empty-state"><ClipboardList size={34}/><b>暂时还没有公开方案</b><p>期待第一份经过教师审核的实验设计。</p></div> :
-          <div className="gallery-grid">{approved.map(row=><SubmissionCard key={row.id} row={row}/>)}</div>}
-      </section>}
-
-      {tab==="admin" && <section className="page-section">
-        <PageTitle eyebrow="TEACHER WORKSPACE" title="教师管理后台" desc="教师登录后可审核学生方案、查看附件、公开优秀作品并导出汇总数据。"/>
-        {!session ? <form className="login-card" onSubmit={signIn}><div className="login-icon"><ShieldCheck size={26}/></div><h3>教师身份验证</h3><p>使用已在 Supabase Auth 中创建并加入管理员名单的教师账号登录。</p><Field label="教师邮箱"><input type="email" required value={adminEmail} onChange={e=>setAdminEmail(e.target.value)} placeholder="teacher@example.com"/></Field><Field label="密码"><input type="password" required value={adminPassword} onChange={e=>setAdminPassword(e.target.value)} placeholder="请输入密码"/></Field><button className="btn primary full"><LogIn size={17}/> 登录管理后台</button></form> :
-          <div className="admin-area">
-            <div className="admin-toolbar"><div><b>已登录：{session.user.email}</b><small>审核操作将实时更新学生端展示。</small></div><div className="toolbar-actions"><button className="btn outline" onClick={loadAdminRows}><RefreshCw size={15}/> 刷新</button><button className="btn outline" onClick={exportCsv}><Download size={15}/> 导出CSV</button><button className="btn outline" onClick={()=>supabase.auth.signOut()}><LogOut size={15}/> 退出</button></div></div>
-            <div className="admin-stats"><div><small>全部提交</small><b>{adminRows.length}</b></div><div><small>待审核</small><b>{counts.pending}</b></div><div><small>已公开</small><b>{counts.approved}</b></div><div><small>已退回</small><b>{counts.rejected}</b></div></div>
-            <div className="filter-row">{[["all","全部"],["pending","待审核"],["approved","已公开"],["rejected","已退回"]].map(([v,l])=><button key={v} className={filter===v?"selected":""} onClick={()=>setFilter(v)}>{l}</button>)}</div>
-            {adminBusy ? <div className="empty-state"><RefreshCw className="spin"/>正在读取…</div> : shownAdminRows.length===0 ? <div className="empty-state"><ClipboardList/><p>当前分类暂无方案。</p></div> :
-              <div className="admin-list">{shownAdminRows.map(row=><AdminSubmission key={row.id} row={row} onApprove={()=>updateStatus(row.id,"approved")} onReject={()=>updateStatus(row.id,"rejected")} onDownload={()=>downloadAttachment(row.id)}/>)}</div>}
-          </div>}
-      </section>}
+    <header className="topbar"><a className="brand" href="#" onClick={e => { e.preventDefault(); setTab('home'); }}><span className="brand-mark"><Leaf size={22}/></span><span><b>绿色化学·创想实验室</b><small>STEM GREEN CHEMISTRY LAB</small></span></a><button className="mobile-toggle" onClick={() => setMobileMenu(v => !v)}>☰</button><nav className={mobileMenu ? 'nav open' : 'nav'}>{NAV.map(([id,label,Icon]) => <button key={id} className={tab === id ? 'active' : ''} onClick={() => { setTab(id); setMobileMenu(false); setMessage(''); }}><Icon size={16}/>{label}</button>)}</nav><span className="top-status"><i className={isConfigured ? 'dot live' : 'dot'}/>{isConfigured ? '在线服务已配置' : '演示模式'}</span></header>
+    <main>{!isConfigured && <Notice tone="warning">尚未配置 Supabase 环境变量：当前仅可体验虚拟模拟，在线提交、实时课堂与教师登录不可用。</Notice>}{message && <Notice tone="info" onClose={() => setMessage('')}>{message}</Notice>}
+      {tab === 'home' && <Home setTab={setTab}/>}
+      {tab === 'sim' && <SimulationLab onMessage={setMessage}/>}
+      {tab === 'lab' && <RealLab message={message} setMessage={setMessage}/>}
+      {tab === 'submit' && <SubmissionForm setMessage={setMessage}/>}
+      {tab === 'gallery' && <Gallery setMessage={setMessage}/>}
+      {tab === 'teacher' && <TeacherPanel session={session} setMessage={setMessage}/>}
     </main>
-    <footer><div className="footer-brand"><Leaf size={18}/> 绿色化学·创想实验室</div><p>STEM导向中学化学绿色创新实验开发与教学实践研究</p><small>教学资源平台 · 四川师范大学化学与材料科学学院项目成果设计</small></footer>
+    <footer><div className="footer-brand"><Leaf size={18}/> 绿色化学·创想实验室</div><p>STEM导向中学化学绿色创新实验开发与教学实践研究</p><small>虚拟模拟仅用于形成假设；真实实验数据须由学生实际测量并如实记录。</small></footer>
   </div>;
 }
-
-function PageTitle({eyebrow,title,desc}) { return <div className="page-title"><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{desc}</p></div>; }
-function Field({label,children}) { return <label className="field"><span>{label}</span>{children}</label>; }
-function ExperimentCard({exp,onClick,detailed=false}) {
-  return <article className="experiment-card" onClick={onClick} role="button" tabIndex="0" onKeyDown={e=>e.key==="Enter"&&onClick()}>
-    <div className={`exp-visual ${exp.id}`}><span className="exp-number">{exp.no}</span><span className="exp-emoji">{exp.image}</span><span className="exp-field">{exp.field}</span></div>
-    <div className="exp-body"><div className="exp-meta"><span>{exp.level}</span><span>STEM LAB</span></div><h3>{exp.title}</h3><p>{exp.subtitle}</p>{detailed&&<div className="knowledge"><b>关联知识</b><span>{exp.knowledge}</span></div>}<div className="card-link">设计我的方案 <ChevronRight size={16}/></div></div>
-  </article>;
-}
-function SubmissionCard({row}) {
-  const exp=experiments.find(e=>e.id===row.experiment_id);
-  return <article className="submission-card"><div className="submission-top"><span className="pill">{exp?.field||"实验方案"}</span><small>{new Date(row.created_at).toLocaleDateString("zh-CN")}</small></div><h3>{row.title}</h3><p className="submission-author">{row.class_name} · 学生方案</p><div className="submission-snippet"><b>探究目的</b><p>{row.objective}</p></div>{row.principle&&<div className="submission-snippet"><b>实验原理</b><p>{row.principle}</p></div>}<details><summary>查看完整方案</summary><div className="details-content">{[["材料器材",row.materials],["变量控制",row.variables],["实验步骤",row.procedure],["预期结果",row.expected],["安全措施",row.safety],["数据计划",row.data_plan]].filter(x=>x[1]).map(([k,v])=><p key={k}><b>{k}：</b>{v}</p>)}</div></details></article>;
-}
-function AdminSubmission({row,onApprove,onReject,onDownload}) {
-  const exp=experiments.find(e=>e.id===row.experiment_id);
-  return <article className="admin-item"><div className="admin-item-head"><div><span className={`status ${row.status}`}>{row.status==="pending"?"待审核":row.status==="approved"?"已公开":"已退回"}</span><span className="admin-exp">{exp?.title||row.experiment_id}</span></div><small>{new Date(row.created_at).toLocaleString("zh-CN")}</small></div><h3>{row.title}</h3><p className="admin-student">{row.student_name} · {row.class_name}</p><div className="admin-detail"><b>实验目的</b><p>{row.objective}</p><b>实验步骤</b><p>{row.procedure}</p>{row.safety&&<><b>安全措施</b><p>{row.safety}</p></>}</div><div className="admin-actions"><button className="btn outline" onClick={onDownload}><Download size={15}/> 下载附件</button>{row.status!=="approved"&&<button className="btn approve" onClick={onApprove}><Check size={15}/> 审核通过并公开</button>}{row.status!=="rejected"&&<button className="btn reject" onClick={onReject}><X size={15}/> 退回修改</button>}</div></article>;
-}
-
-export default App;
