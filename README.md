@@ -59,17 +59,13 @@ npm run build
 
 生成的 `dist` 文件夹可部署到 Vercel、Netlify 或其他静态托管服务。
 
-### 5. GitHub Pages 部署（本项目已提供 Actions 工作流）
-1. 将本项目根目录中的全部文件上传到 GitHub 仓库根目录，确认 `package.json`、`index.html`、`src/`、`supabase/`、`.github/workflows/deploy.yml` 均在仓库根目录。
-2. 仓库 Settings -> Pages -> Build and deployment -> Source 选择 `GitHub Actions`。
-3. 仓库 Settings -> Secrets and variables -> Actions，添加以下 Repository secrets：
-   - `VITE_SUPABASE_URL`：Supabase Project URL。
-   - `VITE_SUPABASE_ANON_KEY`：Supabase `sb_publishable_...` 客户端公开密钥（仅公开客户端密钥；绝不能使用 `sb_secret_...` 或 service_role）。
-4. 本项目 `vite.config.js` 的 `base` 已设置为 `/stem-green-chemistry-platform/`，因此仓库名称必须是 `stem-green-chemistry-platform`。若仓库名称不同，需同步修改 `base`。
-5. 提交文件到 `main` 分支后，GitHub Actions 会自动执行构建和部署。部署完成后，在 Actions 的部署任务或 Settings -> Pages 中查看公开网址。
-6. GitHub Free 账户的 Pages 需要公开仓库；将仓库改为 Public 前，先检查历史提交和文件中没有 `.env`、数据库密码、`sb_secret_...` 或 service_role 密钥。Publishable key 是设计用于客户端的公开密钥，但数据库仍必须正确配置 RLS。
+### 5. Vercel 部署（示例）
+1. 将解压后的项目上传到自己的 GitHub 仓库。
+2. 在 Vercel 导入仓库，Framework Preset 选 Vite。
+3. 配置环境变量 `VITE_SUPABASE_URL` 与 `VITE_SUPABASE_PUBLISHABLE_KEY`。
+4. 部署完成后获得公网 HTTPS 地址。
+5. 用该网址生成二维码；二维码指向网站首页即可。
 
-> 注意：GitHub Pages 是静态托管，Supabase 继续负责数据库、身份验证和文件存储。请勿把任何服务端密钥放进前端代码、GitHub 文件或 Vite 环境变量。
 ## 三、平台功能说明
 
 ### 学生端
