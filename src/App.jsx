@@ -3,9 +3,10 @@ import {
   Leaf, FlaskConical, Users, UploadCloud, ShieldCheck, BookOpen, Play,
   Thermometer, BatteryCharging, Recycle, Droplets, Camera, CheckCircle2,
   AlertTriangle, LogIn, LogOut, RefreshCw, Download, ClipboardList,
-  ChevronRight, X, ImagePlus, Activity, Radio, CircleDot, LockKeyhole
+  ChevronRight, X, ImagePlus, Activity, Radio, CircleDot, LockKeyhole, BarChart3
 } from 'lucide-react';
 import { supabase, isConfigured } from './supabase';
+import { DataAnalysisPanel } from './DataAnalysis.jsx';
 
 const EXPERIMENTS = [
   { id: 'fruit-battery', no: '01', field: '能源', title: '谁是最强“水果电池”？', subtitle: '不同电极与电解质对电压稳定性的探究', icon: '🍋', principle: '水果中的酸性电解质提供离子传导环境；不同金属电极的电极反应倾向不同，形成电势差。实际电压需由电压表测量。', question: '水果种类和电极组合会怎样影响开路电压及放电过程？' },
@@ -24,6 +25,19 @@ const EMPTY_SUBMISSION = {
   principle: '', materials: '', variables: '', procedure: '', expected: '', safety: '', data_plan: ''
 };
 
+// 四类实验的默认数据表横纵轴。教师和学生可以按实际实验设计修改指标名称与单位。
+const MEASUREMENT_PRESETS = {
+  'fruit-battery': { x_label: '放电时间', x_unit: 'min', y_label: '电压', y_unit: 'V', series_label: '柠檬-锌铜' },
+  'thermochromic': { x_label: '温度', x_unit: '℃', y_label: '颜色变化等级', y_unit: '级（1–5）', series_label: '实验组1' },
+  'fruit-adsorption': { x_label: '接触时间', x_unit: 'min', y_label: '去除率', y_unit: '%', series_label: '橙皮组' },
+  'plastic-reuse': { x_label: 'SBS质量分数', x_unit: '%', y_label: '密度', y_unit: 'g/cm³', series_label: 'C0' }
+};
+
+function measurementDefaults(experimentId, studentLabel = '') {
+  const preset = MEASUREMENT_PRESETS[experimentId] || MEASUREMENT_PRESETS['fruit-battery'];
+  return { ...preset, series_label: studentLabel || preset.series_label, x_value: '', y_value: '', note: '' };
+}
+
 function Field({ label, children, hint }) {
   return <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
 }
@@ -41,6 +55,107 @@ function ExperimentCard({ experiment, onSelect }) {
     <div className={`experiment-art art-${experiment.id}`}><span className="exp-no">{experiment.no}</span><span className="exp-icon">{experiment.icon}</span><span className="exp-field">{experiment.field}</span></div>
     <div className="experiment-card-body"><span className="mini-label">STEM 探究实验</span><h3>{experiment.title}</h3><p>{experiment.subtitle}</p><span className="card-action">进入实验 <ChevronRight size={16}/></span></div>
   </button>;
+}
+
+
+const SBS_CHART_RATIOS = [0, 3, 6, 9, 12, 15];
+const FLEXIBILITY_MODEL = [16, 29, 48, 66, 77, 73];
+const IMPACT_MODEL = [14, 31, 55, 74, 81, 68];
+
+function TrendChart({ title, subtitle, data, selectedRatio, unit, emptyText, fixedDomain }) {
+  const width = 520;
+  const height = 220;
+  const left = 58;
+  const right = 18;
+  const top = 18;
+  const bottom = 42;
+  const usableWidth = width - left - right;
+  const usableHeight = height - top - bottom;
+  const valid = (data || []).filter(point => Number.isFinite(point.y));
+  const hasData = valid.length >= 2;
+  const rawMin = hasData ? Math.min(...valid.map(point => point.y)) : 0;
+  const rawMax = hasData ? Math.max(...valid.map(point => point.y)) : 100;
+  const padding = fixedDomain ? 0 : (rawMax - rawMin || Math.max(Math.abs(rawMax) * 0.06, 0.1)) * 0.16;
+  const minY = fixedDomain ? fixedDomain[0] : rawMin - padding;
+  const maxY = fixedDomain ? fixedDomain[1] : rawMax + padding;
+  const x = value => left + (value / 15) * usableWidth;
+  const y = value => top + (1 - (value - minY) / (maxY - minY || 1)) * usableHeight;
+  const path = hasData ? valid.map((point, index) => `${index === 0 ? 'M' : 'L'} ${x(point.x).toFixed(1)} ${y(point.y).toFixed(1)}`).join(' ') : '';
+  let selectedValue = null;
+  if (hasData) {
+    const ordered = [...valid].sort((a, b) => a.x - b.x);
+    if (selectedRatio <= ordered[0].x) selectedValue = ordered[0].y;
+    else if (selectedRatio >= ordered[ordered.length - 1].x) selectedValue = ordered[ordered.length - 1].y;
+    else {
+      for (let i = 0; i < ordered.length - 1; i++) {
+        const a = ordered[i], b = ordered[i + 1];
+        if (selectedRatio >= a.x && selectedRatio <= b.x) {
+          const t = (selectedRatio - a.x) / (b.x - a.x);
+          selectedValue = a.y + (b.y - a.y) * t;
+          break;
+        }
+      }
+    }
+  }
+  const ticks = fixedDomain ? [0, 25, 50, 75, 100] : (hasData ? Array.from({ length: 5 }, (_, i) => minY + (maxY - minY) * i / 4) : [0, 25, 50, 75, 100]);
+  const format = value => unit.includes('g/cm') ? value.toFixed(3) : value.toFixed(0);
+
+  return <article className="trend-card">
+    <div className="trend-card-head"><div><h4>{title}</h4><p>{subtitle}</p></div><span className={hasData ? 'trend-status model' : 'trend-status pending'}>{hasData ? '动态示意' : '待录入参数'}</span></div>
+    <div className="trend-chart-wrap">
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}，横轴为SBS质量分数，当前选择${selectedRatio}%`}>
+        {ticks.map((tick, index) => {
+          const yy = y(tick);
+          return <g key={index}><line x1={left} x2={width-right} y1={yy} y2={yy} className="chart-gridline"/><text x={left-9} y={yy+4} textAnchor="end" className="chart-axis-text">{format(tick)}</text></g>;
+        })}
+        <line x1={left} x2={left} y1={top} y2={height-bottom} className="chart-axis-line"/>
+        <line x1={left} x2={width-right} y1={height-bottom} y2={height-bottom} className="chart-axis-line"/>
+        {SBS_CHART_RATIOS.map(value => <g key={value}><line x1={x(value)} x2={x(value)} y1={height-bottom} y2={height-bottom+4} className="chart-axis-line"/><text x={x(value)} y={height-bottom+18} textAnchor="middle" className="chart-axis-text">{value}</text></g>)}
+        <text x={(left + width-right)/2} y={height-5} textAnchor="middle" className="chart-axis-title">SBS占总聚合物质量分数（%）</text>
+        <text x={13} y={height/2} textAnchor="middle" className="chart-axis-title" transform={`rotate(-90 13 ${height/2})`}>{unit}</text>
+        {hasData && <>
+          <path d={path} className="chart-line"/>
+          {valid.map(point => <circle key={point.x} cx={x(point.x)} cy={y(point.y)} r="3.5" className="chart-point"/>)}
+          <line x1={x(selectedRatio)} x2={x(selectedRatio)} y1={top} y2={height-bottom} className="chart-selected-line"/>
+          {selectedValue !== null && <><circle cx={x(selectedRatio)} cy={y(selectedValue)} r="7" className="chart-selected-point"/><text x={Math.min(width-right-8, Math.max(left+36, x(selectedRatio)))} y={Math.max(top+12, y(selectedValue)-13)} textAnchor="middle" className="chart-selected-label">{format(selectedValue)}</text></>}
+        </>}
+        {!hasData && <text x={(left+width-right)/2} y={top+usableHeight/2} textAnchor="middle" className="chart-empty-text">输入两种原料密度后显示估算曲线</text>}
+      </svg>
+    </div>
+    <div className="trend-card-foot"><span>当前配比：<b>{selectedRatio}%</b></span>{hasData && selectedValue !== null ? <span>{unit}：<b>{format(selectedValue)}</b></span> : <span>暂无可计算数据</span>}</div>
+    {emptyText && <p className="trend-footnote">{emptyText}</p>}
+  </article>;
+}
+
+function SbsTrendCharts({ selectedRatio }) {
+  const [psDensity, setPsDensity] = useState('');
+  const [sbsDensity, setSbsDensity] = useState('');
+  const densityData = useMemo(() => {
+    const ps = Number(psDensity);
+    const sbs = Number(sbsDensity);
+    if (!psDensity || !sbsDensity || !Number.isFinite(ps) || !Number.isFinite(sbs) || ps <= 0 || sbs <= 0) return [];
+    // 理想体积加和模型：忽略孔隙、溶剂残留、收缩和相分离，仅作理论估算。
+    return SBS_CHART_RATIOS.map(ratio => ({ x: ratio, y: 1 / (((100-ratio)/100)/ps + (ratio/100)/sbs) }));
+  }, [psDensity, sbsDensity]);
+  const flexibilityData = SBS_CHART_RATIOS.map((ratio, i) => ({ x: ratio, y: FLEXIBILITY_MODEL[i] }));
+  const impactData = SBS_CHART_RATIOS.map((ratio, i) => ({ x: ratio, y: IMPACT_MODEL[i] }));
+
+  return <section className="sbs-chart-section">
+    <div className="sbs-chart-title"><div><span className="eyebrow">LIVE MODEL CHARTS</span><h3>SBS配比—性能趋势图</h3><p>拖动上方SBS比例滑块，三张图中的当前配比标记会同步移动。</p></div><span className="selected-ratio-pill">当前 {selectedRatio}%</span></div>
+    <div className="density-parameters">
+      <div><b>密度估算参数</b><small>请输入原料供应商技术资料或实测得到的密度，单位 g/cm³。</small></div>
+      <div className="density-inputs">
+        <label>PS密度<input type="number" min="0.01" max="10" step="0.001" value={psDensity} onChange={e => setPsDensity(e.target.value)} placeholder="例如 1.050"/></label>
+        <label>SBS密度<input type="number" min="0.01" max="10" step="0.001" value={sbsDensity} onChange={e => setSbsDensity(e.target.value)} placeholder="例如 0.940"/></label>
+      </div>
+    </div>
+    <div className="sbs-chart-grid">
+      <TrendChart title="SBS比例—理论密度估算" subtitle="理想无孔共混物；需输入原料密度" data={densityData} selectedRatio={selectedRatio} unit="理论密度（g/cm³）" emptyText="此曲线不是成型EPS/PS-SBS试样的实测密度。实际密度还受泡孔、孔隙、溶剂残留和成型条件影响；请以实测值为准。"/>
+      <TrendChart title="SBS比例—柔韧性假设趋势" subtitle="教学情景指数，不是材料性能预测" data={flexibilityData} selectedRatio={selectedRatio} unit="假设指数（0–100）" fixedDomain={[0,100]} emptyText="曲线仅用于提出“适量SBS可能改善柔韧性”的探究假设，指数为示意值，不是实验数据或文献数据。"/>
+      <TrendChart title="SBS比例—抗冲击假设趋势" subtitle="教学情景指数，不是材料性能预测" data={impactData} selectedRatio={selectedRatio} unit="假设指数（0–100）" fixedDomain={[0,100]} emptyText="曲线仅演示可能存在配比权衡的假设；实际抗冲击表现必须用统一试样和规范测试方法测定。"/>
+    </div>
+    <div className="chart-legend-note"><span className="legend-solid"/>曲线为教学模型/理论估算 <span className="legend-dash"/>真实测量值应另行记录，不与模拟值混用。</div>
+  </section>;
 }
 
 function SimulationLab({ onMessage }) {
@@ -100,12 +215,13 @@ function SimulationLab({ onMessage }) {
             <Field label={`接触时间：${time} min`}><input type="range" min="5" max="60" step="5" value={time} onChange={e => setTime(Number(e.target.value))}/></Field>
           </>}
           {expId === 'plastic-reuse' && <>
-            <Field label={`SBS占总聚合物质量分数：${sbs}%`}><input type="range" min="0" max="20" step="1" value={sbs} onChange={e => setSbs(Number(e.target.value))}/></Field>
-            <div className="ratio-chips">{[0,3,6,9,12,15,20].map(v => <button key={v} className={sbs === v ? 'selected' : ''} onClick={() => setSbs(v)}>{v}%</button>)}</div>
+            <Field label={`SBS占总聚合物质量分数：${sbs}%`}><input type="range" min="0" max="15" step="1" value={sbs} onChange={e => setSbs(Number(e.target.value))}/></Field>
+            <div className="ratio-chips">{[0,3,6,9,12,15].map(v => <button key={v} className={sbs === v ? 'selected' : ''} onClick={() => setSbs(v)}>{v}%</button>)}</div>
             <div className="polymer-bars"><div><span>PS基体</span><div className="bar"><i style={{width: `${100-sbs}%`}}/></div><b>{100-sbs}%</b></div><div><span>SBS组分</span><div className="bar sbs"><i style={{width: `${sbs*5}%`}}/></div><b>{sbs}%</b></div></div>
           </>}
         </div>
         <div className="sim-result"><span className="result-kicker"><Activity size={15}/> 模型输出 · 定性趋势</span><h3>{simulated ? simulationResult.label : '调整变量后，点击“运行模拟”查看趋势'}</h3><p>{simulated ? simulationResult.note : '请注意：虚拟模拟帮助建立假设，不能当作实验测量数据或直接用于结论。'}</p><button className="btn primary" onClick={() => setSimulated(true)}><Play size={16}/> 运行模拟</button></div>
+        {expId === 'plastic-reuse' && <SbsTrendCharts selectedRatio={sbs} />}
         <div className="concept-note"><BookOpen size={17}/><p><b>对应科学问题：</b>{experiment.principle}</p></div>
       </div>
     </div>
@@ -118,12 +234,15 @@ function RealLab({ message, setMessage }) {
   const [className, setClassName] = useState('');
   const [room, setRoom] = useState(null);
   const [entries, setEntries] = useState([]);
+  const [measurements, setMeasurements] = useState([]);
+  const [measurementForm, setMeasurementForm] = useState(measurementDefaults('fruit-battery'));
   const [stage, setStage] = useState('准备与安全检查');
   const [observation, setObservation] = useState('');
   const [value, setValue] = useState('');
   const [unit, setUnit] = useState('');
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [measurementBusy, setMeasurementBusy] = useState(false);
 
   const loadEntries = async (sessionId) => {
     if (!supabase) return;
@@ -137,6 +256,15 @@ function RealLab({ message, setMessage }) {
       return { ...media, signedUrl: signed?.signedUrl || '' };
     }));
     setEntries(baseRows.map(row => ({ ...row, media: mediaWithUrls.filter(media => media.entry_id === row.id) })));
+  };
+
+  const loadMeasurements = async (sessionId) => {
+    if (!supabase) return;
+    const { data, error } = await supabase.from('lab_measurements')
+      .select('id,session_id,student_label,class_name,series_label,x_label,x_unit,x_value,y_label,y_unit,y_value,note,created_at')
+      .eq('session_id', sessionId).order('created_at', { ascending: true });
+    if (error) { setMessage(`读取实验数据表失败：${error.message}`); return; }
+    setMeasurements(data || []);
   };
 
   const joinRoom = async (e) => {
@@ -157,15 +285,18 @@ function RealLab({ message, setMessage }) {
     setBusy(false);
     const joinedRoom = Array.isArray(data) ? data[0] : data;
     if (error || !joinedRoom) return setMessage(error ? `加入失败：${error.message}` : '没有找到开放中的实验室，请核对邀请码或联系教师。');
-    setRoom(joinedRoom); await loadEntries(joinedRoom.id);
+    setRoom(joinedRoom);
+    setMeasurementForm(measurementDefaults(joinedRoom.experiment_id, student.trim()));
+    await Promise.all([loadEntries(joinedRoom.id), loadMeasurements(joinedRoom.id)]);
   };
 
   useEffect(() => {
     if (!room || !supabase) return;
     const channel = supabase.channel(`lab-entries-${room.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'lab_entries', filter: `session_id=eq.${room.id}` }, () => loadEntries(room.id)).subscribe();
     const mediaChannel = supabase.channel(`lab-media-${room.id}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'lab_media' }, () => loadEntries(room.id)).subscribe();
+    const measurementChannel = supabase.channel(`lab-measurements-${room.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'lab_measurements', filter: `session_id=eq.${room.id}` }, () => loadMeasurements(room.id)).subscribe();
     const sessionChannel = supabase.channel(`lab-session-${room.id}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'lab_sessions', filter: `id=eq.${room.id}` }, payload => setRoom(payload.new)).subscribe();
-    return () => { supabase.removeChannel(channel); supabase.removeChannel(mediaChannel); supabase.removeChannel(sessionChannel); };
+    return () => { supabase.removeChannel(channel); supabase.removeChannel(mediaChannel); supabase.removeChannel(measurementChannel); supabase.removeChannel(sessionChannel); };
   }, [room?.id]);
 
   const addEntry = async (e) => {
@@ -189,6 +320,37 @@ function RealLab({ message, setMessage }) {
     await loadEntries(room.id);
   };
 
+  const setMeasurementField = (key, nextValue) => setMeasurementForm(old => ({ ...old, [key]: nextValue }));
+  const addMeasurement = async (e) => {
+    e.preventDefault();
+    if (!room?.is_open) return setMessage('该实验室已关闭，无法继续提交数据。');
+    const xValue = Number(measurementForm.x_value);
+    const yValue = Number(measurementForm.y_value);
+    if (!measurementForm.x_label.trim() || !measurementForm.y_label.trim() || !measurementForm.series_label.trim()) return setMessage('请填写系列名称、横轴指标和纵轴指标。');
+    if (measurementForm.x_value === '' || measurementForm.y_value === '' || !Number.isFinite(xValue) || !Number.isFinite(yValue)) return setMessage('横轴和纵轴都必须填写有效数字。');
+    setMeasurementBusy(true);
+    const { error } = await supabase.from('lab_measurements').insert({
+      session_id: room.id,
+      experiment_id: room.experiment_id,
+      student_label: student.trim(),
+      class_name: className.trim(),
+      series_label: measurementForm.series_label.trim(),
+      x_label: measurementForm.x_label.trim(),
+      x_unit: measurementForm.x_unit.trim(),
+      x_value: xValue,
+      y_label: measurementForm.y_label.trim(),
+      y_unit: measurementForm.y_unit.trim(),
+      y_value: yValue,
+      note: measurementForm.note.trim()
+    });
+    setMeasurementBusy(false);
+    if (error) return setMessage(`数据保存失败：${error.message}`);
+    const preset = MEASUREMENT_PRESETS[room.experiment_id] || MEASUREMENT_PRESETS['fruit-battery'];
+    setMeasurementForm(old => ({ ...old, ...preset, series_label: old.series_label, x_value: '', y_value: '', note: '' }));
+    setMessage('真实测量数据已保存，并同步到课堂数据表和图表。');
+    await loadMeasurements(room.id);
+  };
+
   if (room) {
     const experiment = EXPERIMENTS.find(x => x.id === room.experiment_id);
     return <section className="page-section">
@@ -210,7 +372,23 @@ function RealLab({ message, setMessage }) {
           {entries.length === 0 ? <div className="empty-feed"><Activity size={30}/><b>还没有实验记录</b><span>提交第一条记录，开启课堂协作。</span></div> : <div className="entry-list">{entries.map((item, index) => <article className="entry-card" key={item.id}><div className="entry-meta"><b>{item.student_label}</b><span>{item.class_name}</span><time>{new Date(item.created_at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</time></div><span className="stage-pill">{item.stage}</span><p>{item.observation}</p>{item.measured_value !== null && <strong className="measured">{item.measured_value} {item.unit || ''}</strong>}{item.media?.filter(m => m.signedUrl).map(m => <a className="entry-photo" href={m.signedUrl} target="_blank" rel="noreferrer" key={m.id}><img src={m.signedUrl} alt={m.file_name}/><span>{m.file_name}</span></a>)}</article>)}</div>}
         </div>
       </div>
-      <button className="btn outline back-button" onClick={() => { setRoom(null); setEntries([]); }}>退出当前实验室</button>
+      <div className="panel measurement-input-panel">
+        <div className="measurement-input-heading"><div><span className="eyebrow">STRUCTURED DATA ENTRY</span><h2>实验数据表：录入一组测量值</h2><p className="muted">按实验主题预填指标，也可以根据本组数据表修改横轴和纵轴名称。提交后自动生成对应图表。</p></div><span className="real-data-badge">真实测量记录</span></div>
+        <form className="measurement-input-grid" onSubmit={addMeasurement}>
+          <Field label="实验组 / 对比系列" hint="例如：柠檬-锌铜、橙皮组、C6、对照组"><input value={measurementForm.series_label} onChange={e => setMeasurementField('series_label', e.target.value)} required/></Field>
+          <Field label="横轴指标名称"><input value={measurementForm.x_label} onChange={e => setMeasurementField('x_label', e.target.value)} required/></Field>
+          <Field label="横轴单位"><input value={measurementForm.x_unit} onChange={e => setMeasurementField('x_unit', e.target.value)} placeholder="min、℃、g、% 等"/></Field>
+          <Field label="横轴实测数值"><input type="number" step="any" value={measurementForm.x_value} onChange={e => setMeasurementField('x_value', e.target.value)} required placeholder="输入实际记录值"/></Field>
+          <Field label="纵轴指标名称"><input value={measurementForm.y_label} onChange={e => setMeasurementField('y_label', e.target.value)} required/></Field>
+          <Field label="纵轴单位"><input value={measurementForm.y_unit} onChange={e => setMeasurementField('y_unit', e.target.value)} placeholder="V、%、g/cm³、分等"/></Field>
+          <Field label="纵轴实测数值"><input type="number" step="any" value={measurementForm.y_value} onChange={e => setMeasurementField('y_value', e.target.value)} required placeholder="输入实际记录值"/></Field>
+          <Field label="备注（选填）"><input value={measurementForm.note} onChange={e => setMeasurementField('note', e.target.value)} placeholder="样品状态、测量条件或异常说明"/></Field>
+          <div className="measurement-submit-wrap"><button className="btn primary" disabled={measurementBusy || !room.is_open}>{measurementBusy ? '正在保存…' : '保存数据并更新图表'} <BarChart3 size={16}/></button><small>仅保存你实际测得的数据；不要把模拟值填入真实数据表。</small></div>
+        </form>
+        <div className="measurement-template-hint"><b>本实验推荐记录方式：</b>{room.experiment_id === 'fruit-battery' ? '以放电时间（min）为横轴、电压（V）为纵轴；不同水果或电极组合用不同系列名称。' : room.experiment_id === 'thermochromic' ? '以温度（℃）为横轴、颜色变化等级（1–5）为纵轴；等级应先制定统一观察标准，并在备注中说明。' : room.experiment_id === 'fruit-adsorption' ? '可分别建立“接触时间—去除率”或“吸附材料投加量—去除率”数据表；不同果皮或对照组用不同系列名称。' : '可分别建立“SBS质量分数—密度”“SBS质量分数—柔韧性评分”“SBS质量分数—冲击测试指标”数据表；每种纵轴指标会自动生成独立图表。'}</div>
+      </div>
+      <DataAnalysisPanel rows={measurements} title="本课堂全部实验数据表与对应图表" />
+      <button className="btn outline back-button" onClick={() => { setRoom(null); setEntries([]); setMeasurements([]); }}>退出当前实验室</button>
     </section>;
   }
 
@@ -296,7 +474,7 @@ function TeacherPanel({ session, setMessage }) {
   const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
   const [rows, setRows] = useState([]); const [rooms, setRooms] = useState([]); const [filter, setFilter] = useState('pending');
   const [review, setReview] = useState({}); const [score, setScore] = useState({}); const [roomTitle, setRoomTitle] = useState(''); const [roomExp, setRoomExp] = useState('fruit-battery'); const [busy, setBusy] = useState(false);
-  const [viewingRoom, setViewingRoom] = useState(null); const [viewingEntries, setViewingEntries] = useState([]);
+  const [viewingRoom, setViewingRoom] = useState(null); const [viewingEntries, setViewingEntries] = useState([]); const [viewingMeasurements, setViewingMeasurements] = useState([]);
   const isTeacherSession = Boolean(session && session.user && session.user.is_anonymous !== true);
   const load = async () => {
     if (!supabase || !session) return;
@@ -314,19 +492,27 @@ function TeacherPanel({ session, setMessage }) {
     const { data, error } = await supabase.from('lab_entries').select('*').eq('session_id', roomId).order('created_at', { ascending: true });
     if (error) { setMessage(`读取课堂记录失败：${error.message}`); return; }
     const baseRows = data || [];
-    if (!baseRows.length) { setViewingEntries([]); return; }
-    const { data: mediaRows } = await supabase.from('lab_media').select('id,entry_id,file_path,file_name').in('entry_id', baseRows.map(row => row.id));
-    const mediaWithUrls = await Promise.all((mediaRows || []).map(async media => {
-      const { data: signed } = await supabase.storage.from('lab-media').createSignedUrl(media.file_path, 1800);
-      return { ...media, signedUrl: signed?.signedUrl || '' };
-    }));
+    let mediaWithUrls = [];
+    if (baseRows.length) {
+      const { data: mediaRows } = await supabase.from('lab_media').select('id,entry_id,file_path,file_name').in('entry_id', baseRows.map(row => row.id));
+      mediaWithUrls = await Promise.all((mediaRows || []).map(async media => {
+        const { data: signed } = await supabase.storage.from('lab-media').createSignedUrl(media.file_path, 1800);
+        return { ...media, signedUrl: signed?.signedUrl || '' };
+      }));
+    }
     setViewingEntries(baseRows.map(row => ({ ...row, media: mediaWithUrls.filter(media => media.entry_id === row.id) })));
+    const { data: measurementRows, error: measurementError } = await supabase.from('lab_measurements')
+      .select('id,session_id,student_label,class_name,series_label,x_label,x_unit,x_value,y_label,y_unit,y_value,note,created_at')
+      .eq('session_id', roomId).order('created_at', { ascending: true });
+    if (measurementError) setMessage(`读取课堂图表数据失败：${measurementError.message}`);
+    else setViewingMeasurements(measurementRows || []);
   };
   useEffect(() => {
     if (!viewingRoom || !supabase) return;
     loadRoomEntries(viewingRoom.id);
     const channel = supabase.channel(`teacher-room-${viewingRoom.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'lab_entries', filter: `session_id=eq.${viewingRoom.id}` }, () => loadRoomEntries(viewingRoom.id)).subscribe();
-    return () => supabase.removeChannel(channel);
+    const measurementChannel = supabase.channel(`teacher-measurements-${viewingRoom.id}`).on('postgres_changes', { event: '*', schema: 'public', table: 'lab_measurements', filter: `session_id=eq.${viewingRoom.id}` }, () => loadRoomEntries(viewingRoom.id)).subscribe();
+    return () => { supabase.removeChannel(channel); supabase.removeChannel(measurementChannel); };
   }, [viewingRoom?.id]);
   const login = async e => { e.preventDefault(); if (!supabase) return setMessage('当前网页未配置 Supabase，请检查 GitHub Actions Secrets。'); const { error } = await supabase.auth.signInWithPassword({ email, password }); if (error) setMessage(`登录失败：${error.message}`); else setMessage('教师登录成功。'); };
   const changeStatus = async (row, status) => {
@@ -356,7 +542,7 @@ function TeacherPanel({ session, setMessage }) {
     <div className="teacher-columns"><div className="panel teacher-rooms"><div className="panel-title"><div><h2>创建实时实验室</h2><p className="muted">创建后将邀请码发给学生，全班可同步记录操作。</p></div><Radio size={23}/></div>
       <form onSubmit={createRoom}><Field label="实验室名称"><input value={roomTitle} onChange={e => setRoomTitle(e.target.value)} placeholder="例如：高一（2）班水果电池探究" required/></Field><Field label="实验主题"><select value={roomExp} onChange={e => setRoomExp(e.target.value)}>{EXPERIMENTS.map(x => <option key={x.id} value={x.id}>{x.title}</option>)}</select></Field><button className="btn primary full">创建课堂邀请码</button></form>
       <h3 className="subheading">实验室列表</h3>{rooms.length === 0 ? <p className="muted">还没有创建实时实验室。</p> : rooms.map(r => <div className="room-admin-card" key={r.id}><div><b>{r.title}</b><strong>{r.room_code}</strong><small>{EXPERIMENTS.find(e => e.id === r.experiment_id)?.title}</small></div><div><span className={r.is_open ? 'room-status open' : 'room-status closed'}>{r.is_open ? '开放' : '已关闭'}</span><button className="text-button" onClick={() => setViewingRoom(r)}>查看记录</button>{r.is_open && <button className="text-button danger-text" onClick={() => closeRoom(r)}>关闭</button>}</div></div>)}
-      {viewingRoom && <div className="teacher-live-view"><div className="feed-header"><div><b>课堂记录：{viewingRoom.title}</b><p className="muted">邀请码 {viewingRoom.room_code} · 实时更新</p></div><button className="text-button" onClick={() => {setViewingRoom(null);setViewingEntries([]);}}>关闭视图</button></div>{viewingEntries.length === 0 ? <p className="muted">暂时没有学生记录。</p> : viewingEntries.map(entry => <div className="teacher-entry" key={entry.id}><b>{entry.student_label} · {entry.stage}</b><small>{entry.class_name} · {new Date(entry.created_at).toLocaleString('zh-CN')}</small><p>{entry.observation}</p>{entry.measured_value !== null && <strong>{entry.measured_value} {entry.unit || ''}</strong>}{entry.media?.filter(m => m.signedUrl).map(m => <a className="entry-photo" href={m.signedUrl} target="_blank" rel="noreferrer" key={m.id}><img src={m.signedUrl} alt={m.file_name}/><span>{m.file_name}</span></a>)}</div>)}</div>}
+      {viewingRoom && <div className="teacher-live-view"><div className="feed-header"><div><b>课堂记录：{viewingRoom.title}</b><p className="muted">邀请码 {viewingRoom.room_code} · 实时更新</p></div><button className="text-button" onClick={() => {setViewingRoom(null);setViewingEntries([]);setViewingMeasurements([]);}}>关闭视图</button></div>{viewingEntries.length === 0 ? <p className="muted">暂时没有文字操作记录。</p> : viewingEntries.map(entry => <div className="teacher-entry" key={entry.id}><b>{entry.student_label} · {entry.stage}</b><small>{entry.class_name} · {new Date(entry.created_at).toLocaleString('zh-CN')}</small><p>{entry.observation}</p>{entry.measured_value !== null && <strong>{entry.measured_value} {entry.unit || ''}</strong>}{entry.media?.filter(m => m.signedUrl).map(m => <a className="entry-photo" href={m.signedUrl} target="_blank" rel="noreferrer" key={m.id}><img src={m.signedUrl} alt={m.file_name}/><span>{m.file_name}</span></a>)}</div>)}<DataAnalysisPanel rows={viewingMeasurements} title="教师端：全班真实测量数据与自动图表"/></div>}
     </div><div className="panel teacher-reviews"><div className="panel-title"><div><h2>方案审核</h2><p className="muted">评分与审核意见将写入记录。</p></div><ClipboardList size={23}/></div>
       <div className="filter-tabs">{[['pending','待审核'],['approved','已公开'],['rejected','已退回'],['all','全部']].map(([v,l]) => <button className={filter === v ? 'active' : ''} key={v} onClick={() => setFilter(v)}>{l}</button>)}</div>
       {busy ? <p className="muted">正在加载…</p> : filtered.length === 0 ? <div className="empty-feed"><ClipboardList/><b>当前没有方案</b></div> : <div className="review-list">{filtered.map(r => <article className="review-card" key={r.id}><div className="review-head"><span className={`status ${r.status}`}>{r.status === 'pending' ? '待审核' : r.status === 'approved' ? '已公开' : '已退回'}</span><small>{r.student_name} · {r.class_name}</small></div><h3>{r.title}</h3><p><b>探究目的：</b>{r.objective}</p><details><summary>查看完整方案</summary>{[['原理',r.principle],['材料',r.materials],['变量',r.variables],['步骤',r.procedure],['预期',r.expected],['安全',r.safety],['数据评价',r.data_plan]].map(([k,v]) => v && <p key={k}><b>{k}：</b>{v}</p>)}</details><div className="review-fields"><Field label="审核评分（0—100）"><input type="number" min="0" max="100" value={score[r.id] ?? r.review_score ?? ''} onChange={e => setScore(old => ({ ...old, [r.id]: e.target.value }))}/></Field><Field label="审核意见"><textarea rows="2" value={review[r.id] ?? r.review_feedback ?? ''} onChange={e => setReview(old => ({ ...old, [r.id]: e.target.value }))} placeholder="指出优点、问题和修改建议"/></Field></div><div className="review-actions">{r.status !== 'approved' && <button className="btn approve" onClick={() => changeStatus(r, 'approved')}><CheckCircle2 size={15}/> 通过并公开</button>}{r.status !== 'rejected' && <button className="btn reject" onClick={() => changeStatus(r, 'rejected')}>退回修改</button>}</div></article>)}</div>}
